@@ -22,7 +22,7 @@ export interface ExportUser {
 
 const HEADERS = [
   'Nume', 'Prenume', 'Email', 'Telefon', 'Tip participant', 'Instituție', 'Facultate / specializare',
-  'An', 'Oraș', 'Bilete', 'Nr. bilete', 'Numere bilete', 'Workshopuri înscrise',
+  'An', 'Oraș', 'Bilete', 'Nr. bilete', 'Numere bilete',
 ]
 
 const PHONE_COLUMN = HEADERS.indexOf('Telefon')
@@ -40,7 +40,6 @@ function phoneCell(value: string | null | undefined): string {
 export function buildParticipantsCsv(
   tickets: ExportTicket[],
   users: ExportUser[],
-  workshopsByUser: Map<string, string[]> = new Map(),
 ): string {
   const usersById = new Map(users.map(user => [user.clerkId, user]))
   const ticketsByOwner = new Map<string, ExportTicket[]>()
@@ -69,7 +68,6 @@ export function buildParticipantsCsv(
         titles.join('; '),
         String(owned.length),
         sorted.map(ticket => `#${ticket.ticketNumber}`).join(' '),
-        (workshopsByUser.get(clerkId) ?? []).join('; '),
       ].map((cell, index) => (index === PHONE_COLUMN ? phoneCell(cell) : escapeCsvCell(cell))),
     }
   })
