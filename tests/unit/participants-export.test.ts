@@ -15,14 +15,14 @@ describe('buildParticipantsCsv', () => {
         { clerkId: 'u1', ticketNumber: 2, ticketTitle: 'Bal' },
       ],
       users,
-      new Map([['u1', ['Sutură', 'ECG']]]),
     )
     const lines = csv.split('\r\n')
     expect(lines).toHaveLength(3)
     expect(lines[0]).toContain('"Telefon"')
+    expect(lines[0]).not.toContain('Workshop')
     expect(lines[1]).toMatch(/^"Ionescu","Bogdan","bogdan@example.com","",/)
     expect(lines[2]).toContain('"+40700000001"')
-    expect(lines[2]).toContain('"Bal; PATH","2","#2 #7","Sutură; ECG"')
+    expect(lines[2]).toContain('"Bal; PATH","2","#2 #7"')
     expect(lines[2]).toContain('"3"')
   })
 

@@ -113,7 +113,7 @@ export default function PaymentsClient({ stats, payments, ticketCounts }: Paymen
 							className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-secondary px-4 py-2 text-sm font-semibold text-secondary-foreground transition hover:bg-secondary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							<FaDownload aria-hidden="true" className="h-4 w-4" />
-							Participanți cu bilet
+							Participanți PATH
 						</a>
 						<Link
 							href="/admin/payments/new"
