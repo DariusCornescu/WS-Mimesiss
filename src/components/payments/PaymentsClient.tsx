@@ -107,6 +107,14 @@ export default function PaymentsClient({ stats, payments, ticketCounts }: Paymen
 							<FaDownload aria-hidden="true" className="h-4 w-4" />
 							Descarcă raportul
 						</button>
+						<a
+							href="/api/admin/participants"
+							download
+							className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-secondary px-4 py-2 text-sm font-semibold text-secondary-foreground transition hover:bg-secondary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						>
+							<FaDownload aria-hidden="true" className="h-4 w-4" />
+							Participanți cu bilet
+						</a>
 						<Link
 							href="/admin/payments/new"
 							className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-accent/45 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
