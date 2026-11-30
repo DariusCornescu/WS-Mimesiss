@@ -7,6 +7,7 @@ import {
   FaBars,
   FaCalendarAlt,
   FaChartBar,
+  FaClipboardList,
   FaCogs,
   FaCreditCard,
   FaHome,
@@ -72,6 +73,7 @@ export default function DashboardSidebar({ user }: DashboardSidebarProps) {
   const adminLinks: NavigationItem[] = [
     { href: '/admin', icon: FaChartBar, label: 'Prezentare admin' },
     { href: '/admin/workshops', icon: FaCalendarAlt, label: 'Workshopuri' },
+    { href: '/admin/path', icon: FaClipboardList, label: 'Înscrieri PATH' },
     { href: '/admin/proiecte', icon: FaProjectDiagram, label: 'Proiecte și anunțuri' },
     { href: '/admin/galerie', icon: FaImages, label: 'Galerie MIMESISS' },
     { href: '/admin/parteneri', icon: FaUsers, label: 'Parteneri și sponsori' },

@@ -9,7 +9,7 @@ import { Workshop, Registration, User } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { getUncachedAppSettings } from '@/lib/settings'
 import type { Workshop as WorkshopType, Registrations } from '@/types/models'
-import { registerUserForWorkshop } from '@/lib/registration'
+import { logRegistrationChanges, registerUserForWorkshop } from '@/lib/registration'
 import { getActiveEdition } from '@/lib/editions'
 import { parseWith, registrationInput } from '@/lib/validation'
 
@@ -75,6 +75,7 @@ export async function registerForWorkshop(formData: FormData): Promise<ActionRes
         const deleted = await Registration.findOneAndDelete({ userId: clerkUser.id, workshopId }, { session })
         if (!deleted) return false
         await Workshop.updateOne({ _id: workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
+        await logRegistrationChanges([{ userId: clerkUser.id, workshopId, action: 'cancelled', by: 'participant' }], session)
         return true
       })
       if (!removed) return { success: false, error: 'Nu există o înscriere de anulat.' }
