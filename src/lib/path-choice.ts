@@ -1,7 +1,7 @@
 import connectDB from '@/lib/mongodb'
 import { Registration, Workshop } from '@/models'
 import { MAX_WORKSHOPS_PER_USER, sameTimeSlot, workshopEntitlements } from '@/lib/registration'
-import { pathAudience, pathWorkshops } from '@/lib/path-project'
+import { pathAudience, pathTimeRange, pathWorkshops } from '@/lib/path-project'
 import { workshopChoiceOpen } from '@/lib/workshop-choice'
 import type { AppSettingsPlain } from '@/lib/settings'
 
@@ -104,30 +104,38 @@ export async function getPathChoiceState(userId: string): Promise<PathChoiceStat
 
 /**
  * Create the Workshop document of every PATH entry that lacks one, and keep
- * titles and doctors in step with the programme. Seats, date, time and room
- * are set once here and afterwards belong to the admin form.
+ * titles, doctors and the programme's day, hours and place in step with the
+ * programme file. Seats are set once here and afterwards belong to the admin
+ * form.
  */
 export async function syncPathWorkshops(defaultSeats: number): Promise<{ created: number; total: number }> {
   await connectDB()
-  const result = await Workshop.bulkWrite(pathWorkshops.map(workshop => ({
-    updateOne: {
-      filter: { pathSlug: workshop.slug },
-      update: {
-        $set: {
-          title: workshop.title,
-          instructor: [workshop.doctor, ...(workshop.secondDoctor ? [workshop.secondDoctor.name] : [])].join(', '),
+  const result = await Workshop.bulkWrite(pathWorkshops.map(workshop => {
+    // Once a workshop is on the programme, the programme decides its schedule.
+    const schedule = workshop.day
+      ? { date: new Date(`${workshop.day}T00:00:00Z`), time: pathTimeRange(workshop) ?? '', location: workshop.location ?? '' }
+      : null
+    return {
+      updateOne: {
+        filter: { pathSlug: workshop.slug },
+        update: {
+          $set: {
+            title: workshop.title,
+            instructor: [workshop.doctor, ...(workshop.secondDoctor ? [workshop.secondDoctor.name] : [])].join(', '),
+            ...schedule,
+          },
+          $setOnInsert: {
+            description: workshop.description,
+            ...(schedule ? {} : { location: workshop.location ?? '' }),
+            maxParticipants: workshop.seats ?? defaultSeats,
+            currentParticipants: 0,
+            wsType: 'workshop' as const,
+            status: 'active' as const,
+          },
         },
-        $setOnInsert: {
-          description: workshop.description,
-          location: workshop.location ?? '',
-          maxParticipants: workshop.seats ?? defaultSeats,
-          currentParticipants: 0,
-          wsType: 'workshop' as const,
-          status: 'active' as const,
-        },
+        upsert: true,
       },
-      upsert: true,
-    },
-  })))
+    }
+  }))
   return { created: result.upsertedCount, total: pathWorkshops.length }
 }

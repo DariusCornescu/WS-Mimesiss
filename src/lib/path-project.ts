@@ -89,11 +89,19 @@ export type PathWorkshop = {
   /** Cale locală din /public, ex. „/projects/path/workshops/sutura.webp”. */
   image?: string
   imageAlt?: string
-  /** Text liber, ex. „Vineri, 4 decembrie · 10:00–12:00”. */
-  schedule?: string
+  /** Number on the organisers' programme, shown as "WS 4". */
+  number?: number
+  /** Day as an ISO date, e.g. "2026-12-04". */
+  day?: string
+  /** Start and end in Romanian time, as "HH:MM". */
+  start?: string
+  end?: string
   location?: string
   seats?: number
 }
+
+const FRIDAY = '2026-12-04'
+const SATURDAY = '2026-12-05'
 
 /** SSCR coordonează trei workshopuri; anunțul organizatorilor este comun pentru toate. */
 const SSCR_NAME = 'SSCR – Societatea Studențească de Chirurgie din România'
@@ -106,10 +114,10 @@ const SSCR_DESCRIPTION = [
   'Le mulțumim pentru încredere și entuziasm și ne bucurăm să îi avem alături de noi la PATH!',
 ].join('\n\n')
 
-/** Cât timp lista e goală, pagina afișează un anunț în locul ei. */
-export const pathWorkshops: PathWorkshop[] = [
+const workshopEntries: PathWorkshop[] = [
   {
     slug: 'adictii-la-tineri',
+    number: 15, day: SATURDAY, start: '12:00', end: '14:00', location: 'UMFCD',
     title: 'Dincolo de consum: mecanisme psihologice și implicații psihiatrice ale adicțiilor la tineri',
     doctor: 'Drd. dr. Gabriel Zanfir',
     doctorRole: 'Medic rezident în psihiatrie',
@@ -123,6 +131,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'evaluarea-psihiatrica',
+    number: 17, day: SATURDAY, start: '15:00', end: '17:00', location: 'UMFCD',
     title: 'Evaluarea psihiatrică și decizia medicală în medii operaționale cu risc ridicat',
     doctor: 'Dr. Blaj Carmen Ioana',
     doctorRole: 'Medic specialist în psihiatrie',
@@ -136,6 +145,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'epilepsia-dincolo-de-convulsii',
+    number: 4, day: FRIDAY, start: '13:00', end: '15:00', location: 'UMFCD',
     title: 'Epilepsia dincolo de convulsii: recunoaște criza, descoperă focarul',
     doctor: 'Lt. dr. Manole Aida Mihaela',
     doctorRole: 'Medic specialist în neurologie',
@@ -148,20 +158,8 @@ export const pathWorkshops: PathWorkshop[] = [
     imageAlt: 'Lt. dr. Manole Aida Mihaela, medic specialist în neurologie.',
   },
   {
-    slug: 'inside-bariatric-surgery',
-    title: 'Inside Bariatric Surgery: A Hands-On Experience',
-    doctor: 'Dr. Ruxandra Marian',
-    doctorRole: 'Medic specialist în chirurgie generală',
-    description: [
-      'Dr. Ruxandra Marian este medic specialist în chirurgie generală, cu supraspecializare în chirurgia bariatrică și o experiență profesională de peste 12 ani. În prezent, își desfășoară activitatea în cadrul Spitalului Nord Pipera, unde contribuie la îmbunătățirea stării de sănătate a pacienților, oferindu-le șansa unui nou început.',
-      'Parcursul său profesional a început în cadrul Spitalului Clinic de Urgență Floreasca, continuând în echipa de transplant de la Institutul Clinic Fundeni, experiențe care au contribuit la formarea sa chirurgicală.',
-      'În cadrul acestui workshop, veți avea ocazia să pătrundeți în universul chirurgiei bariatrice și să descoperiți principiile și particularitățile acestei specialități. Printr-o abordare practică, de tip hands-on, veți putea explora tehnici și manevre chirurgicale specifice, înțelegând mai bine etapele unei intervenții și provocările întâlnite în practica operatorie. Va fi o oportunitate de a îmbina cunoștințele teoretice cu experiența practică și de a descoperi perspectiva chirurgului asupra managementului pacientului cu obezitate.',
-    ].join('\n\n'),
-    image: '/projects/path/workshops/ruxandra-marian.webp',
-    imageAlt: 'Dr. Ruxandra Marian, medic specialist în chirurgie generală.',
-  },
-  {
     slug: 'glp-1-receptor-agonists',
+    number: 5, day: FRIDAY, start: '14:00', end: '16:00', location: 'UMFCD',
     title: 'GLP-1 Receptor Agonists: The Game Changer – O nouă eră în managementul obezității',
     doctor: 'Dr. Ștefania Nemeș',
     doctorRole: 'Medic rezident în Diabet Zaharat, Nutriție și Boli Metabolice',
@@ -176,6 +174,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'ecografia-obstetricala',
+    number: 14, day: SATURDAY, start: '11:00', end: '13:00',
     title: 'O privire în viața intrauterină – arta ecografiei obstetricale',
     doctor: 'Drd. dr. Eliza Maria Cloțea',
     doctorRole: 'Medic specialist Obstetrică-Ginecologie',
@@ -197,6 +196,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'victime-multiple',
+    number: 1, day: FRIDAY, start: '09:30', end: '12:00', location: 'UMFCD',
     title: 'Măsuri medicale de urgență într-un eveniment cu victime multiple',
     doctor: 'Conf. univ. dr. Silvia Nica',
     doctorRole: 'Disciplina Medicină de Urgență și Prim Ajutor, U.M.F. „Carol Davila” București',
@@ -210,6 +210,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'notiuni-introductive-ecg',
+    number: 19, day: SATURDAY, start: '16:00', end: '18:00', location: 'UMFCD',
     title: 'Noțiuni introductive de ECG',
     doctor: 'Dr. Adrian Florescu',
     doctorRole: 'Medic rezident în cardiologie, doctorand UMFCD',
@@ -224,6 +225,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'detectiv-in-reumatologie',
+    number: 9, day: FRIDAY, start: '16:00', end: '18:00', location: 'UMFCD',
     title: 'Detectiv în reumatologie: Cazul articulației dureroase',
     doctor: 'Drd. dr. Oana Georgiana Prioteasa',
     doctorRole: 'Medic specialist reumatolog',
@@ -239,6 +241,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'managementul-fracturii',
+    number: 16, day: SATURDAY, start: '14:00', end: '16:00', location: 'UMFCD',
     title: 'Managementul fracturii: principii, reducere și fixare',
     doctor: 'Lt. dr. Gabriel Baraboi',
     doctorRole: 'Medic rezident Ortopedie-Traumatologie',
@@ -253,6 +256,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'detectiv-in-endocrine',
+    number: 10, day: SATURDAY, start: '10:00', end: '12:00', location: 'UMFCD',
     title: 'Detectiv în endocrine: de la semne clinice subtile la tehnologia modernă în diabet',
     doctor: 'Dr. Popescu Eduard Mihail',
     doctorRole: 'Medic rezident Diabet Zaharat, Nutriție și Boli Metabolice',
@@ -269,6 +273,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'medicina-legala',
+    number: 7, day: FRIDAY, start: '15:00', end: '17:00', location: 'UMFCD',
     title: 'Dincolo de o deviză renascentistă: cum ajută moartea viața în practica medicală actuală',
     doctor: 'Asist. univ. drd. dr. Pîrvu Vlad-Andrei',
     description: [
@@ -282,6 +287,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'patologie-hematologica',
+    number: 6, day: FRIDAY, start: '14:00', end: '16:00', location: 'SUUB',
     title: 'Explorarea microscopică a patologiei hematologice',
     doctor: 'Prof. univ. dr. Ana-Maria Vlădăreanu',
     doctorRole: 'Medic primar Hematologie, șefa Clinicii de Hematologie la SUUB',
@@ -302,6 +308,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'explorare-oculara',
+    number: 3, day: FRIDAY, start: '12:00', end: '14:00', location: 'SUUB',
     title: 'Diagnostic și explorare oculară',
     doctor: 'Prof. univ. dr. Alina Popa-Cherecheanu',
     doctorRole: 'Medic primar oftalmolog, Șeful Clinicii de Oftalmologie SUUB',
@@ -316,6 +323,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'test-detect-protect',
+    number: 8, day: FRIDAY, start: '16:00', end: '18:00', location: 'UMFCD',
     title: 'TEST. DETECT. PROTECT. – HIV, Hepatite și Sifilis',
     doctor: 'ARAS – Asociația Română Anti-SIDA',
     description: [
@@ -330,6 +338,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'genetica-moleculara',
+    number: 11, day: SATURDAY, start: '10:00', end: '12:00', location: 'UMFCD',
     title: 'De la celulă la ADN: o incursiune practică în genetica moleculară',
     doctor: 'Dr. Ana-Maria Filip',
     doctorRole: 'Medic rezident în genetică medicală',
@@ -344,6 +353,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'sscr-knots-sutures',
+    number: 2, day: FRIDAY, start: '10:00', end: '14:00', location: 'UMFCD',
     title: 'Mini Knots & Sutures',
     doctor: SSCR_NAME,
     description: SSCR_DESCRIPTION,
@@ -352,6 +362,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'sscr-bowel-surgery',
+    number: 18, day: SATURDAY, start: '15:00', end: '19:00', location: 'UMFCD',
     title: 'Mini Skills in Bowel Surgery',
     doctor: SSCR_NAME,
     description: SSCR_DESCRIPTION,
@@ -360,6 +371,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'sscr-vascular-surgery',
+    number: 12, day: SATURDAY, start: '10:00', end: '14:00', location: 'UMFCD',
     title: 'Mini Skills in Vascular Surgery',
     doctor: SSCR_NAME,
     description: SSCR_DESCRIPTION,
@@ -368,6 +380,7 @@ export const pathWorkshops: PathWorkshop[] = [
   },
   {
     slug: 'terapii-intrauterine',
+    number: 13, day: SATURDAY, start: '10:00', end: '12:00', location: 'UMFCD',
     title: 'Terapii intrauterine: când tratamentul poate începe înainte de naștere',
     doctor: 'Dr. Zaharia Andreea Oana',
     doctorRole: 'Medic primar Obstetrică-Ginecologie, Șef de Secție Obstetrică-Ginecologie la Spitalul Ponderas',
@@ -381,6 +394,33 @@ export const pathWorkshops: PathWorkshop[] = [
     imageAlt: 'Dr. Zaharia Andreea Oana, medic primar Obstetrică-Ginecologie.',
   },
 ]
+
+/**
+ * The workshops in the order of the organisers' programme; entries without a
+ * number come last. While the list is empty the page shows an announcement.
+ */
+export const pathWorkshops: PathWorkshop[] = [...workshopEntries]
+  .sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity))
+
+/** "10:00–12:00", or null while the workshop has no hours. */
+export function pathTimeRange(workshop: Pick<PathWorkshop, 'start' | 'end'>): string | null {
+  return workshop.start && workshop.end ? `${workshop.start}–${workshop.end}` : null
+}
+
+const dayFormat = new Intl.DateTimeFormat('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+/** "Vineri, 4 decembrie" for an ISO date. */
+export function pathDayLabel(day: string): string {
+  const label = dayFormat.format(new Date(`${day}T00:00:00Z`))
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+export type PathProgrammeDay = { day: string; label: string; workshops: PathWorkshop[] }
+
+/** The programme day by day; empty until workshops have a day. */
+export const pathProgramme: PathProgrammeDay[] = [...new Set(pathWorkshops.flatMap(workshop => workshop.day ?? []))]
+  .sort()
+  .map(day => ({ day, label: pathDayLabel(day), workshops: pathWorkshops.filter(workshop => workshop.day === day) }))
 
 /** Ora serverului, în secunde; ținută aici ca randarea componentelor să rămână pură. */
 export function currentEpochSeconds(): number {

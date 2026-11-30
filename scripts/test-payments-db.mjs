@@ -635,6 +635,26 @@ test('two PATH workshops in the same time slot cannot both be chosen', async () 
   assert((await choose(later)).ok)
   assert.equal(await models.Registration.countDocuments({ userId: 'buyer' }), 2)
 })
+test('PATH workshops with overlapping hours clash; back-to-back ones do not', async () => {
+  const { registration, pathWorkshop, choose } = await pathSetup()
+  const slot = (date, time) => ({ date: new Date(date + 'T00:00:00Z'), time })
+  const clash = (a, b) => registration.sameTimeSlot(a, b) && registration.sameTimeSlot(b, a)
+  assert.equal(clash(slot('2026-12-04', '10:00–14:00'), slot('2026-12-04', '12:00–14:00')), true)
+  assert.equal(clash(slot('2026-12-04', '09:30–12:00'), slot('2026-12-04', '10:00–14:00')), true)
+  assert.equal(clash(slot('2026-12-04', '10:00–12:00'), slot('2026-12-04', '12:00–14:00')), false)
+  assert.equal(clash(slot('2026-12-04', '10:00–14:00'), slot('2026-12-05', '10:00–14:00')), false)
+  assert.equal(clash(slot('2026-12-04', '10:00–14:00'), slot('2026-12-04', '13:00')), true)
+  assert.equal(clash(slot('2026-12-04', '10:00–14:00'), slot('2026-12-04', '')), false)
+
+  const day = new Date('2026-12-04T00:00:00Z')
+  const long = await pathWorkshop('a', { date: day, time: '10:00–14:00' })
+  const inside = await pathWorkshop('b', { date: day, time: '12:00–14:00' })
+  const after = await pathWorkshop('c', { date: day, time: '14:00–16:00' })
+  assert((await choose(long)).ok)
+  assert.equal((await choose(inside)).code, 'time_clash')
+  assert.equal((await models.Workshop.findById(inside._id)).currentParticipants, 0)
+  assert((await choose(after)).ok)
+})
 test('giving up a PATH choice frees the seat and the place', async () => {
   const { registration, pathWorkshop, choose } = await pathSetup()
   const [a, b, c] = await Promise.all(['a', 'b', 'c'].map(slug => pathWorkshop(slug)))
@@ -660,12 +680,19 @@ test('publishing the PATH programme is repeatable and feeds the choice page', as
   const total = project.pathWorkshops.length
   assert.equal(new Set(project.pathWorkshops.map(w => w.slug)).size, total)
   assert.deepEqual({ ...(await choice.syncPathWorkshops(12)) }, { created: total, total })
-  const [first, second] = await models.Workshop.find({ pathSlug: { $type: 'string' } }).sort({ pathSlug: 1 })
-  await models.Workshop.updateOne({ _id: first._id }, { $set: { maxParticipants: 3, date: new Date('2026-12-04T00:00:00Z'), time: '10:00' } })
-  await models.Workshop.updateOne({ _id: second._id }, { $set: { date: new Date('2026-12-04T00:00:00Z'), time: '10:00' } })
-  // A second run adds nothing and keeps what the organisers edited.
+  // Every workshop is on the programme once, with a day and hours that make sense.
+  assert.deepEqual(Array.from(project.pathWorkshops, w => w.number), Array.from({ length: total }, (_, i) => i + 1))
+  assert(project.pathWorkshops.every(w => /^2026-12-0[45]$/.test(w.day) && w.start < w.end && w.location))
+  assert.deepEqual(Array.from(project.pathProgramme, d => [d.label, d.workshops.length]), [['Vineri, 4 decembrie', 9], ['Sâmbătă, 5 decembrie', 10]])
+
+  // Mini Knots & Sutures runs 10:00–14:00 on Friday, across three other workshops.
+  const first = await models.Workshop.findOne({ pathSlug: 'sscr-knots-sutures' })
+  assert.deepEqual([first.date.toISOString().slice(0, 10), first.time, first.location], ['2026-12-04', '10:00–14:00', 'UMFCD'])
+  await models.Workshop.updateOne({ _id: first._id }, { $set: { maxParticipants: 3, time: '08:00' } })
+  // A second run adds nothing, keeps the seats the organisers edited and
+  // puts the programme's hours back.
   assert.deepEqual({ ...(await choice.syncPathWorkshops(12)) }, { created: 0, total })
-  assert.equal((await models.Workshop.findById(first._id)).maxParticipants, 3)
+  assert.deepEqual([(await models.Workshop.findById(first._id)).maxParticipants, (await models.Workshop.findById(first._id)).time], [3, '10:00–14:00'])
 
   let state = await choice.getPathChoiceState('buyer')
   assert.deepEqual([state.holdsTicket, state.limit, state.chosenCount], [false, 0, 0])
@@ -675,9 +702,8 @@ test('publishing the PATH programme is repeatable and feeds the choice page', as
   state = await choice.getPathChoiceState('buyer')
   assert.deepEqual([state.holdsTicket, state.limit, state.chosenCount], [true, 3, 1])
   const chosen = state.items.find(item => item.slug === first.pathSlug)
-  assert.deepEqual([chosen.chosen, chosen.seats, chosen.seatsLeft, chosen.day, chosen.time], [true, 3, 2, '2026-12-04', '10:00'])
-  assert.equal(state.items.find(item => item.slug === second.pathSlug).clashes, true)
-  assert.equal(state.items.filter(item => item.clashes).length, 1)
+  assert.deepEqual([chosen.chosen, chosen.seats, chosen.seatsLeft, chosen.day, chosen.time], [true, 3, 2, '2026-12-04', '10:00–14:00'])
+  assert.deepEqual(Array.from(state.items.filter(item => item.clashes), item => item.slug).sort(), ['epilepsia-dincolo-de-convulsii', 'explorare-oculara', 'victime-multiple'])
 })
 test('PATH choice opens with the settings and the announced date', async () => {
   const project = load('src/lib/path-project.ts')

@@ -480,8 +480,8 @@ export async function syncPathWorkshopsAction() {
     return {
       success: true,
       message: created === 0
-        ? `Toate cele ${total} workshopuri PATH erau deja publicate.`
-        : `${created} workshopuri PATH adăugate, cu ${settings.defaultMaxParticipants} locuri fiecare. Completează locurile, data, ora și sala.`,
+        ? `Toate cele ${total} workshopuri PATH erau deja publicate. Ziua, ora și locul au fost actualizate din program.`
+        : `${created} workshopuri PATH adăugate, cu ${settings.defaultMaxParticipants} locuri fiecare. Ziua, ora și locul vin din program.`,
     }
   } catch (error) {
     console.error('Error syncing PATH workshops:', error)

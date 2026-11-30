@@ -101,6 +101,25 @@
 .workshopsSoon h2 { margin-bottom: 8px; font-size: 22px; }
 .workshopsSoon p { max-width: 620px; font-size: 15px; line-height: 1.7; color: hsl(var(--path-ice) / .8); }
 .workshopsSoon .ghostButton { flex-shrink: 0; gap: 10px; }
+.workshop { scroll-margin-top: 96px; }
+.workshopNumber { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--cyan); }
+
+/* Program pe zile */
+.programme { margin-bottom: 56px; }
+.programme > h2 { margin-bottom: 20px; font-size: clamp(22px, 2.2vw, 28px); font-weight: 800; letter-spacing: -.02em; }
+.programmeDays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 24px; }
+.programmeDay { overflow: hidden; border: 1px solid hsl(var(--path-cyan) / .2); border-radius: 18px; background: hsl(var(--path-ice) / .05); }
+.programmeDay h3 { padding: 18px 22px; border-bottom: 1px solid hsl(var(--path-cyan) / .2); background: hsl(var(--path-cyan) / .08); font-size: 18px; font-weight: 700; }
+.programmeDay ol { margin: 0; padding: 0; list-style: none; }
+.programmeDay li + li { border-top: 1px solid hsl(var(--path-ice) / .1); }
+.programmeDay a { display: grid; grid-template-columns: 11ch 1fr; gap: 4px 18px; min-height: 44px; padding: 14px 22px; transition: background .2s; }
+.programmeDay a:hover { background: hsl(var(--path-cyan) / .08); }
+.page .programmeDay a:focus-visible { outline-offset: -3px; }
+.programmeTime { grid-row: span 2; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--cyan); }
+.programmeTitle { font-size: 15px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.programmeTitle small { margin-right: 10px; font-size: 11px; font-weight: 700; letter-spacing: .12em; color: hsl(var(--path-ice) / .72); }
+.programmePlace { display: inline-flex; align-items: center; gap: 6px; grid-column: 2; font-size: 13px; color: hsl(var(--path-ice) / .75); }
+.programmePlace svg { width: 11px; color: var(--cyan); }
 
 /* Înscrieri */
 .registrationSection { max-width: 1280px; margin: auto; padding: 88px 24px; scroll-margin-top: 16px; --cd-fg: var(--ink); --cd-muted: var(--ink-soft); --cd-cell: #fff; --cd-border: hsl(var(--path-navy) / .14); }
