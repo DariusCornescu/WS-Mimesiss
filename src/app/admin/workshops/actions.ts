@@ -6,7 +6,7 @@ import { Workshop, Registration, User } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { requireRole, requireRoleAction } from '@/lib/auth'
 import type { User as UserType, Workshop as WorkshopType, UserWithAttendance } from '@/types/models'
-import { registerUserForWorkshop } from '@/lib/registration'
+import { backfillRegistrationLog, logRegistrationChanges, registerUserForWorkshop } from '@/lib/registration'
 import { getActiveEdition } from '@/lib/editions'
 import { parseWith, workshopInput } from '@/lib/validation'
 import { syncPathWorkshops } from '@/lib/path-choice'
@@ -174,7 +174,12 @@ export async function deleteWorkshop(workshopId: string) {
   await connectDB()
 
   try {
-    // First, delete all registrations for this workshop
+    // Keep a trace of who was registered: the registrations go with the
+    // workshop, and the history needs the title while it still exists.
+    const registered = await Registration.find({ workshopId }).select('userId').lean() as unknown as { userId: string }[]
+    await logRegistrationChanges(registered.map(({ userId }) => ({ userId, workshopId, action: 'workshop_deleted' as const, by: 'admin' as const })))
+
+    // Then delete all registrations for this workshop
     await Registration.deleteMany({ workshopId })
 
     // Then delete the workshop
@@ -448,8 +453,10 @@ export async function removeUserFromWorkshop(
     }
 
     await Workshop.updateOne({ _id: workshopId }, { $inc: { currentParticipants: -1 } })
+    await logRegistrationChanges([{ userId, workshopId, action: 'removed', by: 'admin' }])
 
     revalidatePath('/admin/workshops')
+    revalidatePath('/admin/path')
     revalidatePath('/congres/workshops')
     
     return { success: true }
@@ -486,5 +493,28 @@ export async function syncPathWorkshopsAction() {
   } catch (error) {
     console.error('Error syncing PATH workshops:', error)
     return { success: false, error: 'Nu am putut sincroniza workshopurile PATH.' }
+  }
+}
+
+/**
+ * Copy every registration that is missing from the history into it. Run once
+ * after the history is introduced; running it again adds nothing.
+ */
+export async function backfillRegistrationLogAction() {
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
+
+  try {
+    const added = await backfillRegistrationLog()
+    revalidatePath('/admin/path')
+    return {
+      success: true,
+      message: added === 0
+        ? 'Jurnalul este la zi: toate înscrierile sunt deja în el.'
+        : added + (added === 1 ? ' înscriere copiată' : ' înscrieri copiate') + ' în jurnal.',
+    }
+  } catch (error) {
+    console.error('Error backfilling the registration history:', error)
+    return { success: false, error: 'Nu am putut actualiza jurnalul.' }
   }
 }

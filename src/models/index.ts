@@ -205,6 +205,36 @@ RegistrationSchema.index({ workshopId: 1 })
 // Index for attendance queries
 RegistrationSchema.index({ 'attendance.confirmed': 1 })
 
+/**
+ * Append-only history of workshop registrations. A row is written with every
+ * registration and every removal and is never updated or deleted, so the
+ * history outlives the registration and the workshop it describes.
+ */
+export interface IRegistrationLog extends Document {
+  userId: string // Clerk user ID
+  workshopId: string
+  /** Copied when the row is written; the workshop may be deleted later. */
+  workshopTitle: string
+  pathSlug?: string
+  action: 'registered' | 'cancelled' | 'removed' | 'workshop_deleted'
+  /** 'backfill' marks rows copied from registrations made before the history existed. */
+  by: 'participant' | 'admin' | 'backfill'
+  at: Date
+}
+
+const RegistrationLogSchema = new Schema<IRegistrationLog>({
+  userId: { type: String, required: true },
+  workshopId: { type: String, required: true },
+  workshopTitle: { type: String, default: '' },
+  pathSlug: { type: String, required: false },
+  action: { type: String, enum: ['registered', 'cancelled', 'removed', 'workshop_deleted'], required: true },
+  by: { type: String, enum: ['participant', 'admin', 'backfill'], required: true },
+  at: { type: Date, required: true },
+})
+
+RegistrationLogSchema.index({ at: 1 })
+RegistrationLogSchema.index({ userId: 1, workshopId: 1, at: 1 })
+
 // Payment interface
 export interface IPayment extends Document {
   clerkId: string
@@ -320,6 +350,7 @@ export const Workshop = mongoose.model<IWorkshop>('Workshop', WorkshopSchema)
 
 export const User = mongoose.models.User || mongoose.model<IUser>('User', UserSchema)
 export const Registration = mongoose.models.Registration || mongoose.model<IRegistration>('Registration', RegistrationSchema)
+export const RegistrationLog = mongoose.models.RegistrationLog || mongoose.model<IRegistrationLog>('RegistrationLog', RegistrationLogSchema)
 
 export const Project = mongoose.models.Project || mongoose.model<IProject>('Project', ProjectSchema)
 export const Edition = mongoose.models.Edition || mongoose.model<IEdition>('Edition', EditionSchema)

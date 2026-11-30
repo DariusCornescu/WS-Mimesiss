@@ -1,6 +1,6 @@
 import mongoose, { Types } from 'mongoose'
 import connectDB from '@/lib/mongodb'
-import { Workshop, Registration, User, Ticket, Payment, IssuedTicket } from '@/models'
+import { Workshop, Registration, RegistrationLog, User, Ticket, Payment, IssuedTicket } from '@/models'
 
 export type RegisterResult =
   | { ok: true }
@@ -58,6 +58,61 @@ export function sameTimeSlot(a: Pick<WorkshopGate, 'date' | 'time'>, b: Pick<Wor
 }
 
 type Session = mongoose.ClientSession | null
+
+export interface RegistrationChange {
+  userId: string
+  workshopId: string
+  action: 'registered' | 'cancelled' | 'removed' | 'workshop_deleted'
+  by: 'participant' | 'admin' | 'backfill'
+  /** Defaults to now. */
+  at?: Date
+}
+
+/**
+ * Append rows to the registration history. Pass the session of the
+ * transaction making the change, so the two are saved or dropped together.
+ * A workshop deletion must be logged before the workshop is deleted, while
+ * its title can still be read.
+ */
+export async function logRegistrationChanges(changes: RegistrationChange[], session: Session = null): Promise<void> {
+  if (changes.length === 0) return
+  const workshopIds = [...new Set(changes.map(change => change.workshopId))].filter(id => Types.ObjectId.isValid(id))
+  const workshops = await Workshop.find({ _id: { $in: workshopIds } }).session(session)
+    .select('title pathSlug')
+    .lean() as unknown as { _id: Types.ObjectId; title: string; pathSlug?: string | null }[]
+  const byId = new Map(workshops.map(workshop => [String(workshop._id), workshop]))
+  const now = new Date()
+  await RegistrationLog.insertMany(changes.map(change => {
+    const workshop = byId.get(change.workshopId)
+    return { ...change, at: change.at ?? now, workshopTitle: workshop?.title ?? '', pathSlug: workshop?.pathSlug ?? undefined }
+  }), { session: session ?? undefined })
+}
+
+/**
+ * Copy into the history every registration that is missing from it, such as
+ * those made before the history existed. Safe to run again: a registration
+ * whose latest row already says "registered" is skipped.
+ */
+export async function backfillRegistrationLog(): Promise<number> {
+  await connectDB()
+  const [registrations, latest] = await Promise.all([
+    Registration.find({}).select('userId workshopId createdAt').lean() as unknown as Promise<{ userId: string; workshopId: string; createdAt?: Date }[]>,
+    RegistrationLog.aggregate<{ _id: { userId: string; workshopId: string }; action: string }>([
+      { $sort: { at: 1, _id: 1 } },
+      { $group: { _id: { userId: '$userId', workshopId: '$workshopId' }, action: { $last: '$action' } } },
+    ]),
+  ])
+  const logged = new Set(latest.filter(row => row.action === 'registered').map(row => `${row._id.userId} ${row._id.workshopId}`))
+  const missing = registrations.filter(registration => !logged.has(`${registration.userId} ${registration.workshopId}`))
+  await logRegistrationChanges(missing.map(registration => ({
+    userId: registration.userId,
+    workshopId: registration.workshopId,
+    action: 'registered',
+    by: 'backfill',
+    at: registration.createdAt ?? new Date(),
+  })))
+  return missing.length
+}
 
 export interface WorkshopEntitlement {
   /** Holds a paid ticket with workshop access that still stands. */
@@ -137,6 +192,7 @@ export async function cancelPathChoice(userId: string, workshopId: string): Prom
     const deleted = await Registration.findOneAndDelete({ userId, workshopId }, { session })
     if (!deleted) return false
     await Workshop.updateOne({ _id: workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
+    await logRegistrationChanges([{ userId, workshopId, action: 'cancelled', by: 'participant' }], session)
     return true
   })
 }
@@ -284,6 +340,7 @@ export async function registerUserForWorkshop(opts: {
       }
 
       await Registration.create([{ userId, workshopId }], { session })
+      await logRegistrationChanges([{ userId, workshopId, action: 'registered', by: adminOverride ? 'admin' : 'participant' }], session)
       return { ok: true } as RegisterResult
     })
   } catch (error) {

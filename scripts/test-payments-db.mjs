@@ -670,6 +670,43 @@ test('giving up a PATH choice frees the seat and the place', async () => {
   assert.equal(await registration.cancelPathChoice('buyer', String(congress._id)), false)
   assert.equal((await models.Workshop.findById(congress._id)).currentParticipants, 1)
 })
+test('every registration and removal leaves a row in the history', async () => {
+  const { registration, pathWorkshop, choose } = await pathSetup()
+  const day = new Date('2026-12-04T00:00:00Z')
+  const first = await pathWorkshop('a', { date: day, time: '10:00–14:00' })
+  const overlapping = await pathWorkshop('b', { date: day, time: '12:00–14:00' })
+  const history = async () => Array.from(
+    await models.RegistrationLog.find({}).sort({ at: 1, _id: 1 }).lean(),
+    row => [row.userId, row.workshopTitle, row.pathSlug, row.action, row.by],
+  )
+
+  assert((await choose(first)).ok)
+  // A refused choice rolls back with its transaction and leaves nothing behind.
+  assert.equal((await choose(overlapping)).code, 'time_clash')
+  assert.deepEqual(await history(), [['buyer', 'PATH a', 'a', 'registered', 'participant']])
+
+  assert.equal(await registration.cancelPathChoice('buyer', String(first._id)), true)
+  assert.equal(await registration.cancelPathChoice('buyer', String(first._id)), false)
+  assert((await registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(overlapping._id), adminOverride: true })).ok)
+  assert.deepEqual(await history(), [
+    ['buyer', 'PATH a', 'a', 'registered', 'participant'],
+    ['buyer', 'PATH a', 'a', 'cancelled', 'participant'],
+    ['buyer', 'PATH b', 'b', 'registered', 'admin'],
+  ])
+
+  // Registrations made before the history existed are copied once, with their own time.
+  const old = await models.Registration.create({ userId: 'buyer', workshopId: String(first._id) })
+  assert.equal(await registration.backfillRegistrationLog(), 1)
+  assert.equal(await registration.backfillRegistrationLog(), 0)
+  const copied = await models.RegistrationLog.findOne({ by: 'backfill' }).lean()
+  assert.deepEqual([copied.workshopTitle, copied.action, copied.at.getTime()], ['PATH a', 'registered', old.createdAt.getTime()])
+  assert.equal(await models.RegistrationLog.countDocuments(), 4)
+
+  // Deleting a workshop is logged while its title can still be read.
+  await registration.logRegistrationChanges([{ userId: 'buyer', workshopId: String(first._id), action: 'workshop_deleted', by: 'admin' }])
+  await models.Workshop.deleteOne({ _id: first._id })
+  assert.deepEqual((await history()).at(-1), ['buyer', 'PATH a', 'a', 'workshop_deleted', 'admin'])
+})
 test('publishing the PATH programme is repeatable and feeds the choice page', async () => {
   const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
   const project = load('src/lib/path-project.ts')
