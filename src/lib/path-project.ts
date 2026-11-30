@@ -88,6 +88,17 @@ export type PathWorkshop = {
   seats?: number
 }
 
+/** SSCR coordonează trei workshopuri; anunțul organizatorilor este comun pentru toate. */
+const SSCR_NAME = 'SSCR – Societatea Studențească de Chirurgie din România'
+const SSCR_IMAGE = '/projects/path/workshops/sscr.webp'
+const SSCR_IMAGE_ALT = 'Sigla SSCR – Societatea Studențească de Chirurgie din România.'
+const SSCR_DESCRIPTION = [
+  'Suntem deosebit de încântați să anunțăm parteneriatul cu Societatea Studențească de Chirurgie din România (SSCR), o organizație studențească recunoscută pentru promovarea excelenței în domeniul chirurgical.',
+  'În cadrul acestei ediții PATH, SSCR va coordona trei workshopuri practice, concepute pentru a le oferi participanților oportunitatea de a-și dezvolta abilitățile tehnice și a exersa manevre chirurgicale esențiale: Mini Knots & Sutures, Mini Skills in Bowel Surgery și Mini Skills in Vascular Surgery.',
+  'Echipa SSCR reprezintă un adevărat punct de referință în educația chirurgicală studențească. Prin experiența și implicarea membrilor săi, organizația contribuie activ la formarea viitorilor medici, oferindu-le oportunități valoroase de învățare și dezvoltare practică.',
+  'Le mulțumim pentru încredere și entuziasm și ne bucurăm să îi avem alături de noi la PATH!',
+].join('\n\n')
+
 /** Cât timp lista e goală, pagina afișează un anunț în locul ei. */
 export const pathWorkshops: PathWorkshop[] = [
   {
@@ -294,6 +305,53 @@ export const pathWorkshops: PathWorkshop[] = [
     ].join('\n\n'),
     image: '/projects/path/workshops/aras.webp',
     imageAlt: 'Sigla ARAS – Asociația Română Anti-SIDA.',
+  },
+  {
+    title: 'De la celulă la ADN: o incursiune practică în genetica moleculară',
+    doctor: 'Dr. Ana-Maria Filip',
+    doctorRole: 'Medic rezident în genetică medicală',
+    description: [
+      'Te-ai întrebat vreodată cum este stocată informația genetică în fiecare celulă a organismului? Cum poate analiza ADN-ului să ofere indicii esențiale despre apariția unor boli și cum contribuie genetica moleculară la dezvoltarea medicinei personalizate?',
+      'În cadrul workshopului, Dr. Ana-Maria Filip, medic rezident în genetică medicală, te va ghida într-o incursiune în lumea geneticii moleculare, ajutându-te să descoperi organizarea materialului genetic și importanța acestuia în înțelegerea organismului uman. Vei descoperi cum ADN-ul păstrează și transmite informația genetică, dar și cum modificările acesteia pot influența apariția și evoluția diferitelor afecțiuni.',
+      'Partea teoretică va fi completată de o experiență practică de extracție a ADN-ului, prin care vei avea ocazia să observi îndeaproape materialul genetic și să descoperi principiile care stau la baza acestei tehnici de laborator.',
+      'Cele mai interesante descoperiri au loc atunci când teoria devine vizibilă, iar informațiile studiate capătă formă prin experiență. Descoperă PATH!',
+    ].join('\n\n'),
+    image: '/projects/path/workshops/ana-maria-filip.webp',
+    imageAlt: 'Dr. Ana-Maria Filip, medic rezident în genetică medicală.',
+  },
+  {
+    title: 'Mini Knots & Sutures',
+    doctor: SSCR_NAME,
+    description: SSCR_DESCRIPTION,
+    image: SSCR_IMAGE,
+    imageAlt: SSCR_IMAGE_ALT,
+  },
+  {
+    title: 'Mini Skills in Bowel Surgery',
+    doctor: SSCR_NAME,
+    description: SSCR_DESCRIPTION,
+    image: SSCR_IMAGE,
+    imageAlt: SSCR_IMAGE_ALT,
+  },
+  {
+    title: 'Mini Skills in Vascular Surgery',
+    doctor: SSCR_NAME,
+    description: SSCR_DESCRIPTION,
+    image: SSCR_IMAGE,
+    imageAlt: SSCR_IMAGE_ALT,
+  },
+  {
+    title: 'Terapii intrauterine: când tratamentul poate începe înainte de naștere',
+    doctor: 'Dr. Zaharia Andreea Oana',
+    doctorRole: 'Medic primar Obstetrică-Ginecologie, Șef de Secție Obstetrică-Ginecologie la Spitalul Ponderas',
+    description: [
+      'Te-ai întrebat vreodată dacă un copil poate fi tratat pentru anumite afecțiuni înainte chiar de a se naște? Și cum poate medicina să intervină pentru a-i oferi o șansă mai bună la viață?',
+      'Dr. Zaharia Andreea Oana, medic primar Obstetrică-Ginecologie și Șef de Secție Obstetrică-Ginecologie în cadrul Spitalului Ponderas, ne va introduce în fascinanta lume a medicinei fetale și a intervențiilor intrauterine.',
+      'În cadrul acestui workshop, vom descoperi tehnici moderne de diagnostic și tratament fetal, indicațiile acestora și provocările intervențiilor realizate încă din timpul sarcinii. Vom explora un domeniu în care obstetrica, chirurgia și medicina materno-fetală se întâlnesc pentru a schimba evoluția unei vieți înainte ca aceasta să înceapă în afara uterului.',
+      'Descoperă medicina care nu așteaptă nașterea pentru a salva o viață!',
+    ].join('\n\n'),
+    image: '/projects/path/workshops/andreea-oana-zaharia.webp',
+    imageAlt: 'Dr. Zaharia Andreea Oana, medic primar Obstetrică-Ginecologie.',
   },
 ]
 
