@@ -1,10 +1,34 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { FaArrowLeft, FaArrowRight, FaCalendarAlt, FaInstagram, FaMapMarkerAlt, FaUserMd } from 'react-icons/fa'
-import { PATH_HREF, PATH_REGISTRATION_HREF, pathProject, pathWorkshops } from '@/lib/path-project'
+import { PATH_HREF, PATH_REGISTRATION_HREF, pathDayLabel, pathProgramme, pathProject, pathTimeRange, pathWorkshops } from '@/lib/path-project'
 import styles from './PathProject.module.css'
 
 export const INSTAGRAM_URL = 'https://www.instagram.com/asmm.bucuresti'
+
+/** The two days side by side, each row linking to its workshop card below. */
+function PathProgramme() {
+  if (pathProgramme.length === 0) return null
+  return (
+    <div className={styles.programme}>
+      <h2 id="path-programme-title">Programul pe zile</h2>
+      <div className={styles.programmeDays}>
+        {pathProgramme.map(({ day, label, workshops }) => <section key={day} className={styles.programmeDay} aria-labelledby={`path-programme-${day}`}>
+          <h3 id={`path-programme-${day}`}>{label}</h3>
+          <ol>
+            {workshops.map(workshop => <li key={workshop.slug}>
+              <a href={`#${workshop.slug}`}>
+                <span className={styles.programmeTime}>{pathTimeRange(workshop)}</span>
+                <span className={styles.programmeTitle}>{workshop.number && <small>WS {workshop.number}</small>}{workshop.title}</span>
+                {workshop.location && <span className={styles.programmePlace}><FaMapMarkerAlt aria-hidden="true" /> {workshop.location}</span>}
+              </a>
+            </li>)}
+          </ol>
+        </section>)}
+      </div>
+    </div>
+  )
+}
 
 /** Lista completă: fiecare workshop cu medicul (sau medicii) care îl susțin. */
 function PathWorkshopList() {
@@ -22,7 +46,7 @@ function PathWorkshopList() {
 
   return (
     <ul className={styles.workshopGrid}>
-      {pathWorkshops.map(workshop => <li key={workshop.title} className={styles.workshop} data-entrance>
+      {pathWorkshops.map(workshop => <li key={workshop.slug} id={workshop.slug} className={styles.workshop} data-entrance>
         {workshop.image && (workshop.secondDoctor?.image
           ? <div className={styles.workshopImages}>
             <div><Image src={workshop.image} alt={workshop.imageAlt ?? ''} fill sizes="(max-width: 760px) 50vw, (max-width: 1100px) 25vw, 17vw" /></div>
@@ -30,12 +54,12 @@ function PathWorkshopList() {
           </div>
           : <div className={styles.workshopImage}><Image src={workshop.image} alt={workshop.imageAlt ?? ''} fill sizes="(max-width: 760px) 100vw, (max-width: 1100px) 50vw, 33vw" /></div>)}
         <div className={styles.workshopBody}>
-          <h2>{workshop.title}</h2>
+          <h2>{workshop.number && <small className={styles.workshopNumber}>WS {workshop.number}</small>}{workshop.title}</h2>
           <p className={styles.doctor}><FaUserMd aria-hidden="true" /><span><strong>{workshop.doctor}</strong>{workshop.doctorRole && <small>{workshop.doctorRole}</small>}</span></p>
           {workshop.secondDoctor && <p className={styles.doctor}><FaUserMd aria-hidden="true" /><span><strong>{workshop.secondDoctor.name}</strong>{workshop.secondDoctor.role && <small>{workshop.secondDoctor.role}</small>}</span></p>}
           <p className={styles.workshopText}>{workshop.description}</p>
-          {(workshop.schedule || workshop.location || workshop.seats) && <ul className={styles.workshopMeta}>
-            {workshop.schedule && <li><FaCalendarAlt aria-hidden="true" /> {workshop.schedule}</li>}
+          {(workshop.day || workshop.location || workshop.seats) && <ul className={styles.workshopMeta}>
+            {workshop.day && <li><FaCalendarAlt aria-hidden="true" /> {[pathDayLabel(workshop.day), pathTimeRange(workshop)].filter(Boolean).join(' · ')}</li>}
             {workshop.location && <li><FaMapMarkerAlt aria-hidden="true" /> {workshop.location}</li>}
             {workshop.seats && <li>{workshop.seats} locuri</li>}
           </ul>}
@@ -60,6 +84,7 @@ export default function PathWorkshopsPage() {
             </div>
             <Link href={PATH_REGISTRATION_HREF} className={styles.primaryButton}>Cum mă înscriu <FaArrowRight aria-hidden="true" /></Link>
           </div>
+          <PathProgramme />
           <PathWorkshopList />
         </div>
       </section>

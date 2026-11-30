@@ -36,10 +36,25 @@ function sameGroupFilter(workshop: Pick<WorkshopGate, 'pathSlug'>) {
   return workshop.pathSlug ? { $type: 'string' } : { $not: { $type: 'string' } }
 }
 
-/** Same day and same start time; workshops without a schedule never clash. */
+/** Minutes of a "10:00–12:00" range; a bare start time counts as one minute. */
+function slotMinutes(time: string): [number, number] | null {
+  const marks = time.match(/\d{1,2}:\d{2}/g)?.map(mark => {
+    const [hours, minutes] = mark.split(':').map(Number)
+    return hours * 60 + minutes
+  })
+  if (!marks) return null
+  const [start, end] = marks
+  return [start, end !== undefined && end > start ? end : start + 1]
+}
+
+/** Same day and overlapping hours; workshops without a schedule never clash. */
 export function sameTimeSlot(a: Pick<WorkshopGate, 'date' | 'time'>, b: Pick<WorkshopGate, 'date' | 'time'>): boolean {
   if (!a.date || !b.date || !a.time || !b.time) return false
-  return a.time === b.time && new Date(a.date).toISOString().slice(0, 10) === new Date(b.date).toISOString().slice(0, 10)
+  if (new Date(a.date).toISOString().slice(0, 10) !== new Date(b.date).toISOString().slice(0, 10)) return false
+  const first = slotMinutes(a.time)
+  const second = slotMinutes(b.time)
+  if (!first || !second) return a.time === b.time
+  return first[0] < second[1] && second[0] < first[1]
 }
 
 type Session = mongoose.ClientSession | null
