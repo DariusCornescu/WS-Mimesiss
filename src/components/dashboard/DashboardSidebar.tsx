@@ -21,7 +21,7 @@ import type { IconType } from 'react-icons'
 import type { User } from '@/types/models'
 import SignOutButton from '@/components/dashboard/signOutButton'
 import { useAppSettings } from '@/contexts/AppSettingsContext'
-import { PATH_CHOICE_HREF } from '@/lib/path-project'
+import { PATH_CHOICE_HREF, PATH_HREF } from '@/lib/path-project'
 import styles from './DashboardSidebar.module.css'
 
 interface DashboardSidebarProps {
@@ -50,7 +50,7 @@ function isCurrentPath(pathname: string, href: string) {
 
 export default function DashboardSidebar({ user }: DashboardSidebarProps) {
   const pathname = usePathname()
-  const { eventMode } = useAppSettings()
+  const { eventMode, globalRegistrationEnabled } = useAppSettings()
   const [mobileOpen, setMobileOpen] = useState(false)
 
   const accountLinks: NavigationItem[] = [
@@ -61,7 +61,10 @@ export default function DashboardSidebar({ user }: DashboardSidebarProps) {
       : []),
     { href: '/dashboard/tickets', icon: FaTicketAlt, label: 'Biletele mele' },
     ...(eventMode !== 'ball'
-      ? [{ href: PATH_CHOICE_HREF, icon: FaCalendarAlt, label: 'Alege workshopurile' }]
+      // The choice page exists only while the organisers keep choosing switched on.
+      ? [globalRegistrationEnabled
+        ? { href: PATH_CHOICE_HREF, icon: FaCalendarAlt, label: 'Alege workshopurile' }
+        : { href: PATH_HREF, icon: FaCalendarAlt, label: 'Workshopuri' }]
       : []),
     { href: '/payment', icon: FaCreditCard, label: 'Cumpără bilet' },
   ]
