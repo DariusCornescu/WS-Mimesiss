@@ -18,7 +18,11 @@ export default async function PathWorkshopChoicePage() {
   if (!clerkUser) redirect('/auth/login')
   const user = await syncUserWithDatabase(clerkUser)
 
-  const [state, settings] = await Promise.all([getPathChoiceState(user.clerkId), getAppSettings()])
+  const settings = await getAppSettings()
+  // While the organisers keep choosing switched off the page is hidden; the
+  // programme itself stays public.
+  if (!settings.globalRegistrationEnabled) redirect(PATH_WORKSHOPS_HREF)
+  const state = await getPathChoiceState(user.clerkId)
   const open = pathChoiceOpen(settings)
   const opensAt = pathChoiceOpensAt(settings)
   const remaining = Math.max(0, state.limit - state.chosenCount)
