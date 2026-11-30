@@ -329,6 +329,7 @@ export const pathWorkshops: PathWorkshop[] = [
     imageAlt: 'Sigla ARAS – Asociația Română Anti-SIDA.',
   },
   {
+    slug: 'genetica-moleculara',
     title: 'De la celulă la ADN: o incursiune practică în genetica moleculară',
     doctor: 'Dr. Ana-Maria Filip',
     doctorRole: 'Medic rezident în genetică medicală',
@@ -342,6 +343,7 @@ export const pathWorkshops: PathWorkshop[] = [
     imageAlt: 'Dr. Ana-Maria Filip, medic rezident în genetică medicală.',
   },
   {
+    slug: 'sscr-knots-sutures',
     title: 'Mini Knots & Sutures',
     doctor: SSCR_NAME,
     description: SSCR_DESCRIPTION,
@@ -349,6 +351,7 @@ export const pathWorkshops: PathWorkshop[] = [
     imageAlt: SSCR_IMAGE_ALT,
   },
   {
+    slug: 'sscr-bowel-surgery',
     title: 'Mini Skills in Bowel Surgery',
     doctor: SSCR_NAME,
     description: SSCR_DESCRIPTION,
@@ -356,6 +359,7 @@ export const pathWorkshops: PathWorkshop[] = [
     imageAlt: SSCR_IMAGE_ALT,
   },
   {
+    slug: 'sscr-vascular-surgery',
     title: 'Mini Skills in Vascular Surgery',
     doctor: SSCR_NAME,
     description: SSCR_DESCRIPTION,
@@ -363,6 +367,7 @@ export const pathWorkshops: PathWorkshop[] = [
     imageAlt: SSCR_IMAGE_ALT,
   },
   {
+    slug: 'terapii-intrauterine',
     title: 'Terapii intrauterine: când tratamentul poate începe înainte de naștere',
     doctor: 'Dr. Zaharia Andreea Oana',
     doctorRole: 'Medic primar Obstetrică-Ginecologie, Șef de Secție Obstetrică-Ginecologie la Spitalul Ponderas',

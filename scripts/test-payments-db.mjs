@@ -595,13 +595,15 @@ test('a ticket cannot be reserved until the profile has a phone and an instituti
   await purchase.reservePayment('buyer', String(ticket._id), 1)
 })
 
-async function pathSetup() {
+/** `ticket` overrides the PATH ticket the buyer holds, e.g. one that includes a third workshop. */
+async function pathSetupFor(ticket = {}) {
   const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
-  await payFor(await product({ category: 'workshop', type: 'path', workshopAccess: true }))
+  await payFor(await product({ category: 'workshop', type: 'path', workshopAccess: true, ...ticket }))
   const pathWorkshop = (slug, extra = {}) => models.Workshop.create({ title: 'PATH ' + slug, description: 'Test', wsType: 'workshop', maxParticipants: 5, pathSlug: slug, ...extra })
   const choose = (w, extra = {}) => registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(w._id), requireTicket: true, pathOnly: true, ...extra })
   return { registration, pathWorkshop, choose }
 }
+const pathSetup = () => pathSetupFor()
 test('PATH choices and congress registrations use separate limits', async () => {
   const { registration, pathWorkshop, choose } = await pathSetup()
   const congress = await models.Workshop.create(Array.from({ length: 2 }, (_, i) => ({ title: 'Congres ' + i, description: 'Test', wsType: 'workshop', maxParticipants: 5 })))
@@ -692,4 +694,25 @@ test('PATH choice opens with the settings and the announced date', async () => {
   // Only the local dev server may skip the date, never the settings.
   assert.equal(choice.pathChoiceOpen(enabled, opens - 1, false), true)
   assert.equal(choice.pathChoiceOpen({ ...enabled, globalRegistrationEnabled: false }, opens - 1, false), false)
+})
+test('a ticket that includes a third workshop lets its holder choose three', async () => {
+  const { pathWorkshop, choose, registration } = await pathSetupFor({ extraWorkshops: 1 })
+  const choice = load('src/lib/path-choice.ts', {
+    '@/lib/mongodb': connection, '@/models': models, '@/lib/registration': registration,
+    '@/lib/path-project': load('src/lib/path-project.ts'), '@/lib/workshop-choice': load('src/lib/workshop-choice.ts'),
+  })
+  const [a, b, c, d] = await Promise.all(['a', 'b', 'c', 'd'].map(slug => pathWorkshop(slug)))
+  for (const w of [a, b, c]) assert((await choose(w)).ok)
+  assert.equal((await choose(d)).code, 'user_limit')
+  assert.equal((await choice.getPathChoiceState('buyer')).limit, 3)
+})
+test('the choice page announces the opening time only while it is ahead', async () => {
+  const choice = load('src/lib/path-choice.ts', {
+    '@/lib/mongodb': connection, '@/models': models, '@/lib/registration': {},
+    '@/lib/path-project': load('src/lib/path-project.ts'), '@/lib/workshop-choice': load('src/lib/workshop-choice.ts'),
+  })
+  const start = '2026-11-30T20:00:00.000Z'
+  assert.equal(choice.pathChoiceOpensAt({ registrationStartTime: start }, Date.parse(start) - 1), start)
+  assert.equal(choice.pathChoiceOpensAt({ registrationStartTime: start }, Date.parse(start)), null)
+  assert.equal(choice.pathChoiceOpensAt({ registrationStartTime: null }, 0), null)
 })

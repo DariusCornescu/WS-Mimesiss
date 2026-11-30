@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { FaArrowRight, FaTicketAlt } from 'react-icons/fa'
 import { syncUserWithDatabase } from '@/lib/auth'
 import { getAppSettings } from '@/lib/settings'
-import { getPathChoiceState, pathChoiceOpen } from '@/lib/path-choice'
+import { getPathChoiceState, pathChoiceOpen, pathChoiceOpensAt } from '@/lib/path-choice'
+import { describeBucharestTime } from '@/lib/bucharest-time'
 import { PATH_WORKSHOPS_HREF, pathAudience, pathProject } from '@/lib/path-project'
 import PageIntro from '@/components/ui/PageIntro'
 import PathWorkshopPicker from '@/components/path/PathWorkshopPicker'
@@ -19,6 +20,7 @@ export default async function PathWorkshopChoicePage() {
 
   const [state, settings] = await Promise.all([getPathChoiceState(user.clerkId), getAppSettings()])
   const open = pathChoiceOpen(settings)
+  const opensAt = pathChoiceOpensAt(settings)
   const remaining = Math.max(0, state.limit - state.chosenCount)
 
   return (
@@ -40,7 +42,9 @@ export default async function PathWorkshopChoicePage() {
         </div>
       ) : !open ? (
         <p className="rounded-lg border border-accent/30 bg-accent/5 px-4 py-3 text-sm leading-relaxed text-muted-foreground" role="status">
-          Alegerea workshopurilor nu este deschisă acum. {pathAudience.workshopChoiceSoon}
+          {opensAt
+            ? `Alegerea workshopurilor se deschide pe ${describeBucharestTime(opensAt)}. Până atunci poți vedea programul și locurile.`
+            : 'Alegerea workshopurilor nu este deschisă acum. Te anunțăm când se deschide.'}
         </p>
       ) : remaining > 0 ? (
         <p className="rounded-lg border border-accent/30 bg-accent/5 px-4 py-3 text-sm leading-relaxed text-muted-foreground" role="status">

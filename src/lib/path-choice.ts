@@ -43,6 +43,12 @@ export function pathChoiceOpen(settings: GateSettings, now = Date.now(), enforce
   return !enforceOpeningDate || now >= Date.parse(pathAudience.workshopChoiceOpensAt)
 }
 
+/** The opening time the organisers set, while it is still ahead; null otherwise. */
+export function pathChoiceOpensAt(settings: Pick<GateSettings, 'registrationStartTime'>, now = Date.now()): string | null {
+  const start = settings.registrationStartTime
+  return start && Date.parse(start) > now ? start : null
+}
+
 interface PathWorkshopDoc {
   _id: unknown
   pathSlug: string
