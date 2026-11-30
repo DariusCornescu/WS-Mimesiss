@@ -1,6 +1,6 @@
 import { currentUser } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
-import { FaCalendarAlt, FaPlus, FaUserPlus } from 'react-icons/fa'
+import { FaCalendarAlt, FaClipboardList, FaPlus, FaUserPlus } from 'react-icons/fa'
 import Link from 'next/link'
 import { syncUserWithDatabase } from '@/lib/auth'
 import type { User as UserType, Workshop as WorkshopType } from '@/types/models'
@@ -12,8 +12,15 @@ import RecountParticipantsButton from '@/components/admin/RecountParticipantsBut
 import SyncPathWorkshopsButton from '@/components/admin/SyncPathWorkshopsButton'
 import PageIntro from '@/components/ui/PageIntro'
 import { getRegistrations } from '@/app/admin/workshops/actions'
+import { pathWorkshops } from '@/lib/path-project'
 
-export default async function AdminWorkshopsPage() {
+/** PATH workshops carry a slug; everything else belongs to the congress editions. */
+const PATH_FILTER = { pathSlug: { $type: 'string' } }
+const CONGRESS_FILTER = { pathSlug: { $not: { $type: 'string' } } }
+
+const tabClass = (current: boolean) => `inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${current ? 'border-secondary bg-secondary text-secondary-foreground' : 'border-border bg-background text-foreground hover:bg-muted'}`
+
+export default async function AdminWorkshopsPage({ searchParams }: { searchParams: Promise<{ grup?: string }> }) {
   const clerkUser = await currentUser()
 
   if (!clerkUser) {
@@ -29,8 +36,17 @@ export default async function AdminWorkshopsPage() {
 
   await connectDB()
 
-  // Fetch all workshops
-  const workshops = await Workshop.find({}).sort({ date: 1 }).lean() as unknown as WorkshopType[]
+  // PATH and the congress are listed apart; PATH is shown first.
+  const showCongress = (await searchParams).grup === 'congres'
+  const [found, pathCount, congressCount] = await Promise.all([
+    Workshop.find(showCongress ? CONGRESS_FILTER : PATH_FILTER).sort({ date: 1 }).lean() as unknown as Promise<(WorkshopType & { pathSlug?: string })[]>,
+    Workshop.countDocuments(PATH_FILTER),
+    Workshop.countDocuments(CONGRESS_FILTER),
+  ])
+  // PATH follows the organisers' programme, not the order of creation.
+  const programmeOrder = new Map(pathWorkshops.map((workshop, index) => [workshop.slug, index]))
+  const position = (workshop: { pathSlug?: string }) => programmeOrder.get(workshop.pathSlug ?? '') ?? Infinity
+  const workshops = showCongress ? found : [...found].sort((a, b) => position(a) - position(b))
 
   // Fetch registrations for all workshops and serialize
   const workshopsWithRegistrations = await Promise.all(
@@ -70,12 +86,27 @@ export default async function AdminWorkshopsPage() {
         }
       />
 
+      <nav aria-label="Grupuri de activități" className="flex flex-wrap items-center gap-2">
+        <Link href="/admin/workshops" aria-current={showCongress ? undefined : 'page'} className={tabClass(!showCongress)}>
+          PATH <span className="tabular-nums opacity-80">{pathCount}</span>
+        </Link>
+        <Link href="/admin/workshops?grup=congres" aria-current={showCongress ? 'page' : undefined} className={tabClass(showCongress)}>
+          Congres <span className="tabular-nums opacity-80">{congressCount}</span>
+        </Link>
+        {!showCongress && (
+          <Link href="/admin/path" className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <FaClipboardList aria-hidden="true" className="h-4 w-4" />
+            Participanții pe fiecare workshop
+          </Link>
+        )}
+      </nav>
+
       <section aria-labelledby="workshops-list-title" className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Activități configurate</p>
             <h2 id="workshops-list-title" className="mt-1 text-xl font-semibold text-foreground">
-              Workshop-uri și conferințe
+              {showCongress ? 'Workshop-uri și conferințe de congres' : 'Workshopuri PATH'}
             </h2>
           </div>
           <p className="text-sm text-muted-foreground">
