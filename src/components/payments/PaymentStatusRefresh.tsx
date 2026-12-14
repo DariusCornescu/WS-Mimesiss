@@ -24,7 +24,7 @@ export default function PaymentStatusRefresh() {
     <button
       type="button"
       onClick={() => router.refresh()}
-      className="flex min-h-12 w-full items-center justify-center rounded-lg border border-accent/35 bg-accent/10 px-4 py-3 font-semibold text-accent transition-colors hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className="btn-secondary w-full"
     >
       {automatic ? 'Verifică acum' : 'Verifică din nou'}
     </button>

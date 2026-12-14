@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { FaCheckCircle, FaClock, FaExclamationCircle, FaTimesCircle } from 'react-icons/fa'
+import { FaCheck, FaClock, FaExclamation, FaTimes } from 'react-icons/fa'
 
 type PaymentResultVariant = 'success' | 'pending' | 'cancelled' | 'unverified'
 
@@ -14,33 +14,36 @@ interface PaymentResultProps {
   title: string
   description: string
   detail?: React.ReactNode
+  /** Issued ticket numbers, already formatted (e.g. "0042"). */
+  ticketNumbers?: string[]
   actions: PaymentResultAction[]
   extraAction?: React.ReactNode
 }
 
+// The icon carries the outcome, so each state keeps its own shape and token.
 const resultConfig = {
   success: {
     label: 'Plată confirmată',
-    icon: FaCheckCircle,
-    iconClassName: 'border-secondary/30 bg-secondary/10 text-secondary',
+    icon: FaCheck,
+    iconClassName: 'bg-success text-success-foreground',
     role: 'status' as const,
   },
   pending: {
     label: 'Verificare în curs',
     icon: FaClock,
-    iconClassName: 'border-accent/30 bg-accent/10 text-accent',
+    iconClassName: 'bg-warning text-warning-foreground',
     role: 'status' as const,
   },
   cancelled: {
     label: 'Plată oprită',
-    icon: FaTimesCircle,
-    iconClassName: 'border-destructive/30 bg-destructive/10 text-destructive',
+    icon: FaTimes,
+    iconClassName: 'bg-destructive text-destructive-foreground',
     role: 'alert' as const,
   },
   unverified: {
     label: 'Plată neconfirmată',
-    icon: FaExclamationCircle,
-    iconClassName: 'border-destructive/30 bg-destructive/10 text-destructive',
+    icon: FaExclamation,
+    iconClassName: 'bg-destructive text-destructive-foreground',
     role: 'alert' as const,
   },
 }
@@ -50,6 +53,7 @@ export default function PaymentResult({
   title,
   description,
   detail,
+  ticketNumbers = [],
   actions,
   extraAction,
 }: PaymentResultProps) {
@@ -60,37 +64,54 @@ export default function PaymentResult({
     <section
       role={config.role}
       aria-labelledby="payment-result-title"
-      className="rounded-lg border border-border bg-card p-6 shadow-lg sm:p-8"
+      data-state={variant}
+      className="rounded-xl border border-border bg-card p-5 sm:p-8"
     >
-      <div className={`flex h-16 w-16 items-center justify-center rounded-full border ${config.iconClassName}`}>
-        <Icon className="h-8 w-8" aria-hidden="true" />
+      <div className="flex items-center gap-3">
+        <span className={`flex h-10 w-10 flex-none items-center justify-center rounded-full ${config.iconClassName}`}>
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <p className="text-sm font-medium text-muted-foreground">{config.label}</p>
       </div>
 
-      <p className="mt-6 text-xs font-semibold uppercase tracking-[0.22em] text-accent">
-        {config.label}
-      </p>
-      <h2 id="payment-result-title" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+      <h2 id="payment-result-title" className="mt-5 text-2xl font-semibold tracking-tight sm:text-3xl">
         {title}
       </h2>
-      <p className="mt-3 text-base leading-relaxed text-muted-foreground">
+      <p className="mt-2 text-base leading-relaxed text-muted-foreground">
         {description}
       </p>
 
-      {detail && (
-        <div className="mt-6 rounded-lg border border-border bg-muted/60 p-4 text-sm leading-relaxed text-foreground">
-          {detail}
+      {ticketNumbers.length > 0 && (
+        <div className="mt-6">
+          <p id="payment-result-tickets" className="text-sm font-medium text-foreground">
+            {ticketNumbers.length === 1 ? 'Numărul biletului' : 'Numerele biletelor'}
+          </p>
+          <ul aria-labelledby="payment-result-tickets" className="mt-2 flex flex-wrap gap-2">
+            {ticketNumbers.map(number => (
+              <li
+                key={number}
+                className="rounded-lg border border-border bg-background px-3 py-2 font-mono text-lg font-semibold tabular-nums text-foreground"
+              >
+                #{number}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
-      <div className="mt-7 grid gap-3">
+      {detail && (
+        <p className="mt-6 border-t border-border pt-4 text-sm leading-relaxed text-muted-foreground">
+          {detail}
+        </p>
+      )}
+
+      <div className="mt-6 grid gap-3">
         {extraAction}
         {actions.map((action) => (
           <Link
             key={`${action.href}-${action.label}`}
             href={action.href}
-            className={action.variant === 'secondary'
-              ? 'flex min-h-12 items-center justify-center rounded-lg border border-border bg-background px-4 py-3 text-center font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
-              : 'flex min-h-12 items-center justify-center rounded-lg border border-accent/50 bg-primary px-4 py-3 text-center font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'}
+            className={`${action.variant === 'secondary' ? 'btn-secondary' : 'btn-primary'} w-full text-center`}
           >
             {action.label}
           </Link>
