@@ -419,6 +419,14 @@ test('congress tickets cannot be reserved before the sales start time', async ()
   await purchase.reservePayment('buyer', String(ticket._id), 1)
 })
 
+test('a congress ticket type the buyer already owns is refused with a code the checkout can act on', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ' })
+  await payFor(ticket)
+  await assert.rejects(purchase.reservePayment('buyer', String(ticket._id), 1), e => e.status === 409 && e.code === 'already_owned')
+  assert.equal(await attempts.PaymentAttempt.countDocuments(), 0)
+})
+
 async function workshopSetup() {
   const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
   const workshop = await models.Workshop.create({ title: 'Atelier', description: 'Test', wsType: 'workshop', maxParticipants: 5 })
