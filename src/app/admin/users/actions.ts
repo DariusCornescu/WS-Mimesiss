@@ -8,8 +8,9 @@ import connectDB from '@/lib/mongodb'
 import { User, Registration, Workshop, IssuedTicket } from '@/models'
 import { AuthError, requireRole } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import type { UserRole, UserType, User as UserInterface } from '@/types/models'
+import type { UserRole, UserType } from '@/types/models'
 import { parseWith, userRoleInput } from '@/lib/validation'
+import { listUsersForAdmin } from '@/lib/admin-users'
 
 // Server action errors are masked in production builds, so expected failures
 // are returned as values the admin UI can show instead of being thrown.
@@ -237,15 +238,5 @@ export async function fetchAllUsers() {
 
   await requireRole('admin')
 
-  await connectDB()
-
-  // Use lean() for better performance and select only needed fields
-  const users = await User
-    .find({})
-    .select('clerkId firstName lastName email role userType createdAt updatedAt')
-    .lean()
-
-  const usersJSON = JSON.parse(JSON.stringify(users)) as UserInterface[];
-
-  return usersJSON;
+  return listUsersForAdmin()
 }
