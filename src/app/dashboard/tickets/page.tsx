@@ -261,7 +261,7 @@ export default async function MyTicketsPage() {
                       </p>
                     ) : (
                       <p className="mt-3 text-xs text-muted-foreground">
-                        Plată înregistrată de organizatori. La intrare folosești codul QR personal din prezentarea generală.
+                        Plată înregistrată de organizatori, fără cod QR de bilet. La intrare, organizatorii îți verifică plata după nume.
                       </p>
                     )}
                   </div>

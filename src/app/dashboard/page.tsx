@@ -12,23 +12,18 @@ import { missingPurchaseDetails } from '@/lib/registration-profile'
 import { roleLabel, userTypeLabel } from '@/lib/dashboard-display'
 
 /**
- * The attendance QR identifies a person, so it is only generated once there is
- * something for them to attend: a ticket that has not been cancelled, a manual
- * payment recorded by the organisers (those have no issued tickets), or a
- * registration such as a free conference.
+ * The personal QR opens the staff attendance page, which lists only
+ * registrations, so it is generated only for someone with a registration.
+ * Entry with a ticket is validated against the ticket's own QR instead.
  */
-async function hasSomethingToAttend(clerkId: string) {
-  const [liveTicket, registration] = await Promise.all([
-    IssuedTicket.exists({ clerkId, status: { $ne: 'cancelled' } }),
+async function attendanceStatus(clerkId: string): Promise<'registered' | 'ticket' | 'none'> {
+  const [registration, liveTicket, payment] = await Promise.all([
     Registration.exists({ userId: clerkId }),
+    IssuedTicket.exists({ clerkId, status: { $ne: 'cancelled' } }),
+    Payment.exists({ clerkId, status: 'completed' }),
   ])
-  if (liveTicket || registration) return true
-
-  const payments = await Payment.find({ clerkId, status: 'completed' }).select('_id').lean()
-  for (const payment of payments) {
-    if (!(await IssuedTicket.exists({ paymentId: String(payment._id) }))) return true
-  }
-  return false
+  if (registration) return 'registered'
+  return liveTicket || payment ? 'ticket' : 'none'
 }
 
 export default async function DashboardPage() {
@@ -42,7 +37,7 @@ export default async function DashboardPage() {
   const isBallMode = appSettings?.eventMode === 'ball'
 
   await connectDB()
-  const showQr = await hasSomethingToAttend(user.clerkId)
+  const attendance = await attendanceStatus(user.clerkId)
 
   return (
     <div className="space-y-6">
@@ -57,11 +52,26 @@ export default async function DashboardPage() {
       {/* User QR Code Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          {showQr ? (
+          {attendance === 'registered' ? (
             <SimpleUserQRCode
               userId={clerkUser.id}
               userName={clerkUser.firstName && clerkUser.lastName ? `${clerkUser.firstName} ${clerkUser.lastName}` : undefined}
             />
+          ) : attendance === 'ticket' ? (
+            <div className="mimesiss-card flex flex-col items-center gap-3 p-8 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+                <FaTicketAlt className="h-5 w-5 text-accent" />
+              </div>
+              <h3 className="text-lg font-semibold text-foreground">La intrare arăți biletul</h3>
+              <p className="max-w-md text-sm text-muted-foreground">
+                Intrarea se validează cu codul QR al biletului, din Biletele mele.
+                Codul personal de prezență apare aici după ce te înscrii la un workshop sau la o conferință.
+              </p>
+              <Link href="/dashboard/tickets" className="mimesiss-btn-primary mt-2 inline-flex items-center gap-2">
+                <FaTicketAlt className="h-4 w-4" />
+                Biletele mele
+              </Link>
+            </div>
           ) : (
             <div className="mimesiss-card flex flex-col items-center gap-3 p-8 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
@@ -69,7 +79,7 @@ export default async function DashboardPage() {
               </div>
               <h3 className="text-lg font-semibold text-foreground">Încă nu ai un cod QR</h3>
               <p className="max-w-md text-sm text-muted-foreground">
-                Codul tău QR de prezență apare aici după ce cumperi un bilet sau te înscrii la un eveniment.
+                Codul tău QR de prezență apare aici după ce te înscrii la un workshop sau la o conferință.
                 Până atunci nu generăm niciun cod pentru contul tău.
               </p>
               {appSettings?.paymentsEnabled && (
