@@ -21,6 +21,8 @@ interface EmbeddedCheckoutProps {
 	quantity?: number;
 	/** Add-on paid together with the ticket, in the same payment. */
 	addOnTicketId?: string;
+	/** Amount shown on the pay button, e.g. "250 RON". */
+	totalLabel?: string;
 	onSuccess?: (paymentIntentId: string) => void;
 	onError?: (error: string) => void;
 }
@@ -41,7 +43,7 @@ async function readJson(res: Response): Promise<{ error?: unknown; code?: unknow
 const errorText = (data: { error?: unknown }, fallback: string) =>
 	typeof data.error === 'string' && data.error.trim() ? data.error : fallback;
 
-function CheckoutForm({ buyerName, onSuccess, onError, onRestart }: { buyerName?: string; onSuccess?: (paymentIntentId: string) => void; onError?: (error: string) => void; onRestart: () => void }) {
+function CheckoutForm({ buyerName, totalLabel, onSuccess, onError, onRestart }: { buyerName?: string; totalLabel?: string; onSuccess?: (paymentIntentId: string) => void; onError?: (error: string) => void; onRestart: () => void }) {
 	const stripe = useStripe();
 	const elements = useElements();
 	const router = useRouter();
@@ -103,14 +105,8 @@ function CheckoutForm({ buyerName, onSuccess, onError, onRestart }: { buyerName?
 	};
 
 	return (
-		<form onSubmit={handleSubmit} className="space-y-6">
-			<div>
-				<p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Procesare securizată</p>
-				<h3 className="mt-2 text-xl font-semibold text-foreground">Alege metoda de plată</h3>
-				<p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-					Completează datele în formularul securizat de mai jos.
-				</p>
-			</div>
+		<form onSubmit={handleSubmit} className="space-y-5">
+			<h3 className="text-base font-semibold text-foreground">Metoda de plată</h3>
 
 			<PaymentElement
 				options={{
@@ -130,31 +126,32 @@ function CheckoutForm({ buyerName, onSuccess, onError, onRestart }: { buyerName?
 				}}
 			/>
 
-
 			{message && (
-				<div role="alert" aria-live="assertive" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-foreground">
+				<div role="alert" aria-live="assertive" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground">
 					{message}
 				</div>
 			)}
 
-			{expired ? (
-				<button
-					type="button"
-					onClick={onRestart}
-					className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-accent/50 bg-primary px-4 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-				>
-					Reia plata
-				</button>
-			) : (
-			<button
-				type="submit"
-				disabled={isLoading || !stripe || !elements}
-				className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-accent/50 bg-primary px-4 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-			>
-				{isLoading && <FaSpinner className="h-4 w-4 animate-spin" aria-hidden="true" />}
-				{isLoading ? 'Se procesează...' : 'Finalizează plata'}
-			</button>
-			)}
+			{/* Thumb-reachable on phones: the pay button stays at the bottom of
+			    the screen while the form scrolls. The tab bar is hidden here. */}
+			<div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-background px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+				{expired ? (
+					<button type="button" onClick={onRestart} className="btn-primary w-full">
+						Reia plata
+					</button>
+				) : (
+					<button
+						type="submit"
+						disabled={isLoading || !stripe || !elements}
+						aria-busy={isLoading || undefined}
+						className="btn-primary w-full tabular-nums"
+					>
+						{isLoading && <FaSpinner className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+						{isLoading ? 'Se procesează…' : totalLabel ? `Plătește ${totalLabel}` : 'Finalizează plata'}
+					</button>
+				)}
+				<p className="mt-2 text-center text-xs text-muted-foreground">Plată procesată securizat de Stripe.</p>
+			</div>
 		</form>
 	);
 }
@@ -163,7 +160,7 @@ export default function EmbeddedCheckout(props: EmbeddedCheckoutProps) {
   return <PaymentCheckout key={props.ticketId + ':' + (props.quantity || 1) + ':' + (props.addOnTicketId || '')} {...props} />;
 }
 
-function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onError }: EmbeddedCheckoutProps) {
+function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, totalLabel, onSuccess, onError }: EmbeddedCheckoutProps) {
 	const [clientSecret, setClientSecret] = useState('');
 	const [buyerName, setBuyerName] = useState<string | undefined>();
 	const [loading, setLoading] = useState(true);
@@ -237,30 +234,30 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
 
 	if (loading) {
 		return (
-			<div role="status" aria-live="polite" className="flex items-center justify-center rounded-lg border border-border bg-card p-8">
-				<FaSpinner className="h-6 w-6 animate-spin text-accent" aria-hidden="true" />
-				<span className="ml-2 text-muted-foreground">Încărcare...</span>
+			<div role="status" aria-live="polite" className="flex min-h-40 items-center justify-center gap-2 rounded-xl border border-border bg-card p-6">
+				<FaSpinner className="h-5 w-5 animate-spin text-accent motion-reduce:animate-none" aria-hidden="true" />
+				<span className="text-sm text-muted-foreground">Pregătim plata securizată…</span>
 			</div>
 		);
 	}
 
 	if (error) {
 		return (
-			<div className="rounded-lg border border-border bg-card p-6 text-center sm:p-8">
-				<div role="alert" aria-live="assertive" className="mb-5 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-foreground">
+			<div className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6">
+				<div role="alert" aria-live="assertive" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm leading-relaxed text-foreground">
 					{error}
 				</div>
 				{paidIntentId ? (
 					<Link
 						href={`/payment/success?payment_intent=${encodeURIComponent(paidIntentId)}`}
-						className="flex min-h-12 w-full items-center justify-center rounded-lg border border-accent/50 bg-primary px-4 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+						className="btn-primary w-full"
 					>
 						Vezi starea plății
 					</Link>
 				) : errorCode && FINAL_CODES.has(errorCode) ? (
 					<Link
 						href="/dashboard/tickets"
-						className="flex min-h-12 w-full items-center justify-center rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+						className="btn-secondary w-full"
 					>
 						Vezi biletele mele
 					</Link>
@@ -268,7 +265,7 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
 				<button
 					type="button"
 					onClick={retryPayment}
-					className="min-h-12 w-full rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+					className="btn-secondary w-full"
 				>
 					{pendingPayment ? 'Anulează plata anterioară și continuă' : 'Încearcă din nou'}
 				</button>
@@ -277,35 +274,58 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
 		);
 	}
 
+	// Night theme with every colour taken from the token mirrors in BRAND, so
+	// the form reads as part of the page. Accent (rose) carries focus and
+	// selection: the burgundy primary is too dark to see on the dark surface.
 	const appearance = {
-		theme: 'stripe' as const,
+		theme: 'night' as const,
 		variables: {
-			colorPrimary: BRAND.primary,
+			colorPrimary: BRAND.accent,
 			colorBackground: BRAND.background,
 			colorText: BRAND.foreground,
+			colorTextSecondary: BRAND.mutedForeground,
+			colorTextPlaceholder: BRAND.mutedForeground,
 			colorDanger: BRAND.destructive,
+			colorSuccess: BRAND.success,
+			colorWarning: BRAND.warning,
+			colorIconTab: BRAND.mutedForeground,
+			colorIconTabSelected: BRAND.foreground,
 			fontFamily: 'Inter, system-ui, sans-serif',
+			fontSizeBase: '16px',
 			spacingUnit: '4px',
-			borderRadius: '6px',
+			borderRadius: '8px',
 		},
 		rules: {
+			'.AccordionItem': {
+				backgroundColor: BRAND.card,
+				border: `1px solid ${BRAND.border}`,
+				boxShadow: 'none',
+			},
+			'.AccordionItem--selected': {
+				borderColor: BRAND.accent,
+			},
 			'.Tab': {
-				backgroundColor: BRAND.background,
-				border: `1px solid ${BRAND.primary}`,
+				backgroundColor: BRAND.card,
+				border: `1px solid ${BRAND.border}`,
 				color: BRAND.mutedForeground,
+				boxShadow: 'none',
 			},
 			'.Tab--selected': {
-				backgroundColor: BRAND.primary,
-				color: BRAND.onPrimary,
+				borderColor: BRAND.accent,
+				color: BRAND.foreground,
 			},
 			'.Input': {
 				backgroundColor: BRAND.background,
 				border: `1px solid ${BRAND.neutralBorder}`,
 				color: BRAND.foreground,
+				boxShadow: 'none',
 			},
 			'.Input:focus': {
 				borderColor: BRAND.accent,
-				boxShadow: `0 0 0 2px ${BRAND.accent}33`,
+				boxShadow: `0 0 0 2px ${BRAND.accent}66`,
+			},
+			'.Input--invalid': {
+				borderColor: BRAND.destructive,
 			},
 			'.Label': {
 				color: BRAND.foreground,
@@ -321,13 +341,14 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
 	};
 
 	return (
-		<div className="mx-auto max-w-md rounded-lg border border-border bg-card p-5 shadow-lg sm:p-6">
+		// PAY-13: on phones the form runs edge to edge of the page column, with
+		// no card padding stacked on the shell's, so the Payment Element keeps
+		// its full width. From `sm` up it sits in a quiet bordered panel.
+		<div className="sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-6">
 			{clientSecret && (
-				<>
-					<Elements options={options} stripe={stripePromise}>
-						<CheckoutForm buyerName={buyerName} onSuccess={onSuccess} onError={onError} onRestart={restartPayment} />
-					</Elements>
-				</>
+				<Elements options={options} stripe={stripePromise}>
+					<CheckoutForm buyerName={buyerName} totalLabel={totalLabel} onSuccess={onSuccess} onError={onError} onRestart={restartPayment} />
+				</Elements>
 			)}
 		</div>
 	);
