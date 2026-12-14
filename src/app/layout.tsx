@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import AuthBoundary from '@/components/auth/AuthBoundary';
+import MobileTabBar from '@/components/navigation/MobileTabBar';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Analytics } from '@vercel/analytics/react';
 import GoogleAnalytics from '@/components/analytics/GoogleAnalytics';
@@ -128,10 +129,11 @@ export default async function RootLayout({
             <ToastProvider>
               <PublicSurface>
                 <Header />
-                <main id="site-main" tabIndex={-1} className="min-h-[calc(100svh-5.375rem)] bg-gradient-to-br from-background via-background/95 to-background">
+                <main id="site-main" tabIndex={-1} className="min-h-[calc(100svh-var(--header-h))] bg-gradient-to-br from-background via-background/95 to-background">
                   {children}
                 </main>
                 <Footer />
+                <MobileTabBar />
               </PublicSurface>
             </ToastProvider>
           </AppSettingsProvider>
