@@ -67,7 +67,7 @@ export default function WorkshopAdminRow({ workshop, registrations }: WorkshopAd
                 <FaEdit aria-hidden="true" className="mr-2 h-4 w-4" />
                 Editează
               </Link>
-              <DeleteWorkshopButton workshopId={workshopId} workshopTitle={workshop.title} />
+              <DeleteWorkshopButton workshopId={workshopId} workshopTitle={workshop.title} registrationCount={registrationCount} />
             </div>
           </header>
 

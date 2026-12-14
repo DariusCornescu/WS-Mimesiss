@@ -41,7 +41,8 @@ function parseWorkshopDate(value: string) {
 // Server action errors are masked in production builds, so failures are
 // returned as values the form can show instead of being thrown.
 export async function createWorkshop(formData: FormData): Promise<WorkshopFormResult> {
-  await requireRole('admin')
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
   const input = readWorkshopForm(formData)
   const parsed = parseWith(workshopInput, input)
   if (!parsed.ok) return { success: false, error: parsed.error }
@@ -79,7 +80,8 @@ export async function createWorkshop(formData: FormData): Promise<WorkshopFormRe
 }
 
 export async function updateWorkshop(workshopId: string, formData: FormData): Promise<WorkshopFormResult> {
-  await requireRole('admin')
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
   const input = readWorkshopForm(formData)
   const parsed = parseWith(workshopInput, input)
   if (!parsed.ok) return { success: false, error: parsed.error }
@@ -123,32 +125,31 @@ export async function updateWorkshop(workshopId: string, formData: FormData): Pr
   }
 }
 
-export async function deleteWorkshop(workshopId: string) {
-  await requireRole('admin')
-
-  await connectDB()
+export async function deleteWorkshop(workshopId: string): Promise<{ success: true } | { success: false; error: string }> {
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
 
   try {
-    // First, delete all registrations for this workshop
-    await Registration.deleteMany({ workshopId })
+    await connectDB()
 
-    // Then delete the workshop
-    const workshop = await Workshop.findByIdAndDelete(workshopId)
-
+    const workshop = await Workshop.findById(workshopId).select('_id').lean()
     if (!workshop) {
-      throw new Error('Workshop not found')
+      return { success: false, error: 'Workshopul nu a fost găsit. Reîncarcă pagina.' }
     }
 
-    // Revalidate the admin workshops page
+    // Registrations (and their attendance) go with the workshop.
+    await Registration.deleteMany({ workshopId })
+    await Workshop.findByIdAndDelete(workshopId)
+
     revalidatePath('/admin/workshops')
+    revalidatePath('/congres/workshops')
 
     return { success: true }
   } catch (error) {
     console.error('Error deleting workshop:', error)
-    throw new Error('Failed to delete workshop')
+    return { success: false, error: 'Workshopul nu a putut fi șters. Încearcă din nou.' }
   }
 }
-
 
 export async function generateWorkshopsReport(): Promise<string> {
   await requireRole('admin')
