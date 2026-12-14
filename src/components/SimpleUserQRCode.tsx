@@ -117,7 +117,7 @@ export default function SimpleUserQRCode({ userId, userName }: SimpleUserQRCodeP
 				<button
 					type="button"
 					onClick={() => qrUrl && generateQRCode(qrUrl)}
-					className="inline-flex items-center px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg"
+					className="btn-primary"
 				>
 					Încearcă din nou
 				</button>
@@ -126,9 +126,9 @@ export default function SimpleUserQRCode({ userId, userName }: SimpleUserQRCodeP
 	}
 
 	return (
-		<div className="p-6">
+		<div className="p-4 sm:p-6">
 			<div className="text-center space-y-4">
-				{/* Simple QR Code */}
+				{/* Scales as one square on narrow phones; a fixed height squashed it. */}
 				{qrDataUrl && (
 					<div className="flex justify-center">
 						<Image
@@ -136,7 +136,7 @@ export default function SimpleUserQRCode({ userId, userName }: SimpleUserQRCodeP
 							height={300}
 							src={qrDataUrl}
 							alt="QR Code pentru confirmarea prezenței"
-							className="w-[300px] h-[300px]"
+							className="aspect-square h-auto w-full max-w-[300px]"
 						/>
 					</div>
 				)}
@@ -145,22 +145,22 @@ export default function SimpleUserQRCode({ userId, userName }: SimpleUserQRCodeP
 					Codul QR pentru confirmarea prezenței la workshop-uri.
 				</p>
 
-				<div className="flex gap-3 justify-center">
+				<div className="flex flex-wrap gap-3 justify-center">
 					<button
 						type='button'
 						onClick={downloadQRCode}
-						className="inline-flex items-center px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg"
+						className="btn-primary"
 					>
-						<FaDownload className="mr-2 h-4 w-4" />
+						<FaDownload className="h-4 w-4" aria-hidden="true" />
 						Descarcă
 					</button>
 
 					<button
 						type='button'
 						onClick={shareQRCode}
-						className="inline-flex items-center px-4 py-2 bg-secondary text-secondary-foreground hover:bg-secondary/90 rounded-lg"
+						className="btn-secondary"
 					>
-						<FaShare className="mr-2 h-4 w-4" />
+						<FaShare className="h-4 w-4" aria-hidden="true" />
 						Partajează
 					</button>
 				</div>
