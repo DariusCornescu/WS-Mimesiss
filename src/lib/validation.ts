@@ -113,7 +113,8 @@ export const workshopInput = z.object({
 export const userRoleInput = z.object({
   userId: z.string({ message: 'ID utilizator invalid.' }).trim().min(1, 'ID utilizator invalid.').max(128),
   role: z.enum(['user', 'moderator', 'admin'], { message: 'Rol invalid.' }),
-  userType: z.union([z.literal(''), z.enum(['student', 'elev', 'rezident'])], { message: 'Tip utilizator invalid.' }).optional(),
+  // No empty value: a user without a type is sent back to profile completion.
+  userType: z.enum(['student', 'elev', 'rezident'], { message: 'Tip utilizator invalid.' }).optional(),
 })
 
 export const attendancePatchInput = z.object({

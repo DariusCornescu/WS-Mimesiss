@@ -112,7 +112,10 @@ describe('ticketCreateInput', () => {
 
 describe('role and status inputs', () => {
   it('only accepts known roles and user types', () => {
-    expect(userRoleInput.safeParse({ userId: 'u', role: 'moderator', userType: '' }).success).toBe(true)
+    expect(userRoleInput.safeParse({ userId: 'u', role: 'moderator', userType: 'rezident' }).success).toBe(true)
+    expect(userRoleInput.safeParse({ userId: 'u', role: 'moderator' }).success).toBe(true)
+    // An empty type would clear it and send the user back to profile completion.
+    expect(userRoleInput.safeParse({ userId: 'u', role: 'moderator', userType: '' }).success).toBe(false)
     expect(userRoleInput.safeParse({ userId: 'u', role: 'superadmin' }).success).toBe(false)
     expect(userRoleInput.safeParse({ userId: 'u', role: 'user', userType: 'profesor' }).success).toBe(false)
   })
