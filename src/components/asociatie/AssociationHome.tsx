@@ -26,8 +26,11 @@ function projectKicker(project: ProjectCard) {
 }
 
 function Cover({ src, x, y }: { src?: string; x?: number; y?: number }) {
-  return <div className={styles.cardImage}>
-    {src && <Image src={src} alt="" fill sizes="(max-width: 899px) 82vw, 33vw" className={styles.cover} style={{ objectPosition: `${x ?? 50}% ${y ?? 50}%` }} />}
+  // Without a cover, show the association mark instead of an empty box.
+  return <div className={styles.cardImage} data-empty={src ? undefined : ''}>
+    {src
+      ? <Image src={src} alt="" fill sizes="(max-width: 899px) 82vw, 33vw" className={styles.cover} style={{ objectPosition: `${x ?? 50}% ${y ?? 50}%` }} />
+      : <Image src="/icons/asmm.png" alt="" width={160} height={42} className={styles.coverMark} />}
   </div>
 }
 
