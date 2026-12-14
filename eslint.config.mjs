@@ -12,9 +12,9 @@ const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypeScript,
 
-  // Tailwind and PostCSS config files are CommonJS by design.
+  // Tailwind, PostCSS, and utility CommonJS scripts are CommonJS by design.
   {
-    files: ['*.js', '*.cjs'],
+    files: ['**/*.js', '**/*.cjs'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
 
@@ -31,7 +31,7 @@ const eslintConfig = [
     },
   },
 
-  { ignores: ['.preview/**', '.pnpm-store/**', '.next/**', '.next-gallery-check/**', 'out/**', 'build/**', 'next-env.d.ts'] },
+  { ignores: ['.preview/**', '.pnpm-store/**', '.next/**', '.next-gallery-check/**', '.worktrees/**', '.claude/**', 'tmp/**', 'docs/audit/**', 'docs/overnight/**', 'out/**', 'build/**', 'next-env.d.ts'] },
 ];
 
 export default eslintConfig;
