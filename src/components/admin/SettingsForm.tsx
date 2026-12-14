@@ -29,6 +29,8 @@ export default function SettingsForm({ initialSettings }: SettingsFormProps) {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const router = useRouter()
+  // Inputs are uncontrolled (defaultValue); the form is keyed on the stored
+  // settings so it remounts with fresh values after a save or a reset.
 
   async function handleSubmit(formData: FormData) {
     startTransition(async () => {
@@ -36,7 +38,11 @@ export default function SettingsForm({ initialSettings }: SettingsFormProps) {
         setError('')
         setSuccess('')
         
-        await updateSettings(formData)
+        const result = await updateSettings(formData)
+        if (!result.success) {
+          setError(result.error)
+          return
+        }
         setSuccess('Setările au fost actualizate cu succes!')
         
         // Clear success message after 3 seconds
@@ -50,7 +56,7 @@ export default function SettingsForm({ initialSettings }: SettingsFormProps) {
   }
 
   async function handleReset() {
-    if (!confirm('Sunteți sigur că doriți să resetați toate setările la valorile implicite?')) {
+    if (!confirm('Resetați toate setările la valorile implicite?\n\nToate datele de deschidere și închidere (înregistrări, vânzarea biletelor, bal) vor fi șterse, plățile vor fi dezactivate, iar workshop-urile vor fi ascunse publicului.')) {
       return
     }
 
@@ -59,14 +65,15 @@ export default function SettingsForm({ initialSettings }: SettingsFormProps) {
         setError('')
         setSuccess('')
         
-        await resetSettings()
+        const result = await resetSettings()
+        if (!result.success) {
+          setError(result.error)
+          return
+        }
         setSuccess('Setările au fost resetate la valorile implicite!')
-        
-        // Refresh the page after a short delay
-        setTimeout(() => {
-          router.refresh()
-        }, 1500)
-        
+
+        // Reload the stored values; the keyed form remounts with them.
+        router.refresh()
       } catch (error) {
         console.error('Error resetting settings:', error)
         setError(error instanceof Error ? error.message : 'Setările nu au putut fi resetate.')
@@ -76,7 +83,7 @@ export default function SettingsForm({ initialSettings }: SettingsFormProps) {
 
   return (
     <div className="p-4 sm:p-6">
-      <form action={handleSubmit} className="space-y-8">
+      <form key={JSON.stringify(initialSettings)} action={handleSubmit} className="space-y-8">
         {error && (
           <div
             role="alert"

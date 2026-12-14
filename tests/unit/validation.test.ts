@@ -7,6 +7,7 @@ import {
   parseWith,
   paymentIntentInput,
   registrationInput,
+  settingsInput,
   ticketCreateInput,
   userRoleInput,
   workshopInput,
@@ -136,5 +137,38 @@ describe('role and status inputs', () => {
   it('falls back to a workshop type instead of failing on unknown values', () => {
     const parsed = workshopInput.parse({ title: 'Atelier', description: 'Descriere', maxParticipants: 10, wsType: 'altceva' })
     expect(parsed.wsType).toBe('workshop')
+  })
+})
+
+describe('settingsInput', () => {
+  const base = {
+    globalRegistrationEnabled: true,
+    paymentsEnabled: true,
+    workshopVisibleToPublic: true,
+    allowCancelRegistration: true,
+    defaultMaxParticipants: 20,
+    eventMode: 'workshops',
+    ballMaxTicketsPerUser: 2,
+  }
+  const early = new Date('2026-03-01T10:00:00Z')
+  const late = new Date('2026-03-10T10:00:00Z')
+
+  it('accepts windows that open before they close, or are open-ended', () => {
+    expect(settingsInput.safeParse({ ...base, registrationStartTime: early, registrationDeadline: late }).success).toBe(true)
+    expect(settingsInput.safeParse({ ...base, ballTicketAvailableFrom: early, ballTicketAvailableTo: null }).success).toBe(true)
+  })
+
+  it('rejects a registration window that closes before it opens', () => {
+    expect(parseWith(settingsInput, { ...base, registrationStartTime: late, registrationDeadline: early })).toEqual({
+      ok: false,
+      error: 'Data de începere a înregistrărilor trebuie să fie înaintea datei limită.',
+    })
+  })
+
+  it('rejects a ball sales window that closes before it opens', () => {
+    expect(parseWith(settingsInput, { ...base, ballTicketAvailableFrom: late, ballTicketAvailableTo: late })).toEqual({
+      ok: false,
+      error: 'Începutul vânzării biletelor de bal trebuie să fie înaintea încheierii ei.',
+    })
   })
 })

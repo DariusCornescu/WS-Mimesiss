@@ -84,6 +84,19 @@ export const settingsInput = z.object({
   ballMaxTicketsPerUser: z.number().int().min(1, 'Minim 1 bilet').max(50, 'Maxim 50 de bilete'),
   ballTicketAvailableFrom: z.date().nullable().optional(),
   ballTicketAvailableTo: z.date().nullable().optional(),
+}).superRefine((settings, ctx) => {
+  // A window that closes before it opens silently blocks everyone.
+  const windows = [
+    ['registrationStartTime', 'registrationDeadline', 'Data de începere a înregistrărilor trebuie să fie înaintea datei limită.'],
+    ['ballTicketAvailableFrom', 'ballTicketAvailableTo', 'Începutul vânzării biletelor de bal trebuie să fie înaintea încheierii ei.'],
+  ] as const
+  for (const [start, end, message] of windows) {
+    const from = settings[start]
+    const to = settings[end]
+    if (from && to && from.getTime() >= to.getTime()) {
+      ctx.addIssue({ code: 'custom', path: [end], message })
+    }
+  }
 })
 
 /** Stored capacity for conferences, which have no seat limit. */
