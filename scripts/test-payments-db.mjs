@@ -284,6 +284,14 @@ test('replay after refund cannot consume numbers or issue tickets again', async 
   assert.equal(await models.IssuedTicket.countDocuments(), 2)
 })
 
+test('a refund that arrives before fulfillment stops tickets from being issued later', async () => {
+  const { intent, attempt } = await paid(2)
+  assert.equal((await fulfillment.refundPayment(intent.id)).refunded, false)
+  assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'cancelled')
+  await assert.rejects(fulfillment.fulfillPayment(intent), /cancelled before fulfillment/)
+  assert.equal(await models.IssuedTicket.countDocuments(), 0)
+})
+
 test('duplicate registration at full capacity keeps duplicate result and counter', async () => {
   const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
   const workshop = await models.Workshop.create({ title: 'Last place', description: 'Test', maxParticipants: 1 })
@@ -437,6 +445,21 @@ test('a paid add-on raises the workshop limit from two to three while the base t
   await models.Registration.deleteMany({ workshopId: String(workshops[2]._id) })
   await models.Payment.updateOne({ _id: basePayment._id }, { $set: { status: 'refunded' } })
   assert.equal((await register(workshops[2], { adminOverride: true })).code, 'user_limit')
+})
+
+test('workshops from an earlier edition do not count toward the current limit', async () => {
+  const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
+  const oldEdition = new mongoose.Types.ObjectId()
+  const currentEdition = new mongoose.Types.ObjectId()
+  const make = (editionId, i) => ({ title: 'Atelier ' + i, description: 'Test', wsType: 'workshop', maxParticipants: 20, editionId })
+  const [old1, old2] = await models.Workshop.create([make(oldEdition, 1), make(oldEdition, 2)])
+  const [now1, now2, now3] = await models.Workshop.create([make(currentEdition, 3), make(currentEdition, 4), make(currentEdition, 5)])
+  await models.Registration.create([{ userId: 'buyer', workshopId: String(old1._id) }, { userId: 'buyer', workshopId: String(old2._id) }])
+  await payFor(await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true }))
+  const register = w => registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(w._id), requireTicket: true })
+  assert.equal((await register(now1)).ok, true)
+  assert.equal((await register(now2)).ok, true)
+  assert.equal((await register(now3)).code, 'user_limit')
 })
 
 async function bundle() {

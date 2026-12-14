@@ -122,6 +122,14 @@ export async function refundPayment(paymentIntentId: string): Promise<{ refunded
         ],
       }).session(session)
       if (payments.length === 0) {
+        // The refund can arrive before fulfillment ever ran (a failed webhook
+        // followed by a refund in the dashboard). Cancelling the attempt makes a
+        // later fulfillment refuse to issue tickets for money already returned.
+        await PaymentAttempt.updateMany(
+          { stripePaymentIntentId: paymentIntentId },
+          { $set: { status: 'cancelled' } },
+          { session },
+        )
         result = { refunded: false }
         return
       }

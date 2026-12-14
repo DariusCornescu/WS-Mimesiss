@@ -63,4 +63,5 @@ The Stripe CLI will show you all webhook events in real-time:
 #    - payment_intent.canceled
 #    - charge.refunded
 #    - charge.dispute.created
+#    - charge.dispute.closed
 # 6. Copy the webhook signing secret
