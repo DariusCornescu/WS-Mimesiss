@@ -30,6 +30,11 @@ beforeEach(() => {
 })
 
 describe('ProfileForm', () => {
+  it('shows the primary email address', () => {
+    render(<ProfileForm mongoUser={stored} />)
+    expect(screen.getByLabelText('Adresa de email')).toHaveValue('primary@example.test')
+  })
+
   it('keeps the saved values when the user object is replaced after saving', async () => {
     const onSaved = vi.fn()
     const { rerender } = render(<ProfileForm mongoUser={stored} onSaved={onSaved} />)

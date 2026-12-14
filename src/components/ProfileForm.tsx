@@ -135,7 +135,7 @@ export default function ProfileForm({ mongoUser, onSaved }: ProfileFormProps) {
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
                 <FaEnvelope className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               </div>
-              <input id="email" name="email" type="email" value={user?.emailAddresses[0]?.emailAddress || ''} disabled aria-describedby="email-hint" className={`${inputClass} cursor-not-allowed bg-muted pl-10 text-muted-foreground`} />
+              <input id="email" name="email" type="email" value={user?.primaryEmailAddress?.emailAddress || ''} disabled aria-describedby="email-hint" className={`${inputClass} cursor-not-allowed bg-muted pl-10 text-muted-foreground`} />
             </div>
             <p id="email-hint" className="mt-1 text-xs text-muted-foreground">Adresa de email nu poate fi modificată din această pagină.</p>
           </div>
