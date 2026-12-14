@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { Workshop, Registration, User } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { requireRole, requireRoleAction } from '@/lib/auth'
-import type { User as UserType, Workshop as WorkshopType, UserWithAttendance } from '@/types/models'
+import type { User as UserType, Workshop as WorkshopType } from '@/types/models'
 import { registerUserForWorkshop } from '@/lib/registration'
 import { getActiveEdition } from '@/lib/editions'
 import { parseWith, workshopInput } from '@/lib/validation'
@@ -149,42 +149,6 @@ export async function deleteWorkshop(workshopId: string) {
   }
 }
 
-
-export async function getRegistrations(workshopId: string): Promise<UserWithAttendance[]> {
-  await requireRole('admin')
-
-  await connectDB()
-
-  try {
-    const registrations = await Registration.find({ workshopId }).lean()
-
-    const users = await User.find({
-      clerkId: { $in: registrations.map(reg => reg.userId) }
-    }).lean<UserType[]>()
-
-    // Map users with their attendance information
-    const usersWithAttendance: UserWithAttendance[] = users.map((user) => {
-      const registration = registrations.find(reg => reg.userId === user.clerkId)
-      return {
-        _id: String(user._id),
-        clerkId: user.clerkId,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        role: user.role,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-        userType: user.userType,
-        attendance: registration?.attendance || { confirmed: false }
-      }
-    })
-
-    return usersWithAttendance
-  } catch (error) {
-    console.error('Error fetching registrations:', error)
-    throw new Error('Failed to fetch registrations')
-  }
-}
 
 export async function generateWorkshopsReport(): Promise<string> {
   await requireRole('admin')
