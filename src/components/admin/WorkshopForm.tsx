@@ -5,12 +5,21 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createWorkshop, updateWorkshop } from '@/app/admin/workshops/actions'
 import type { AppSettingsPlain } from '@/lib/settings'
+import { CONFERENCE_CAPACITY } from '@/lib/validation'
 import type { Workshop } from '@/types/models'
 
 interface WorkshopFormProps {
   mode: 'create' | 'edit'
   defaultSettings?: AppSettingsPlain
   workshop?: Workshop
+}
+
+// <input type="date"> only accepts YYYY-MM-DD; stored dates arrive as ISO strings.
+function toDateInputValue(value: Workshop['date'] | undefined) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Bucharest', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 }
 
 // Simple CSS spinner component
@@ -42,10 +51,12 @@ export default function WorkshopForm({ mode, workshop, defaultSettings }: Worksh
         setError('')
         setSuccess('')
         
-        if (isEdit && workshop) {
-          await updateWorkshop(workshop._id?.toString() ?? '', formData)
-        } else {
-          await createWorkshop(formData)
+        const result = isEdit && workshop
+          ? await updateWorkshop(workshop._id?.toString() ?? '', formData)
+          : await createWorkshop(formData)
+        if (!result.success) {
+          setError(result.error)
+          return
         }
         
         setSuccess(successMessage)
@@ -57,7 +68,7 @@ export default function WorkshopForm({ mode, workshop, defaultSettings }: Worksh
         
       } catch (error) {
         console.error(`Error ${isEdit ? 'updating' : 'creating'} workshop:`, error)
-        setError(error instanceof Error ? error.message : `Failed to ${isEdit ? 'update' : 'create'} workshop`)
+        setError(isEdit ? 'Workshopul nu a putut fi actualizat. Încearcă din nou.' : 'Workshopul nu a putut fi creat. Încearcă din nou.')
       }
     })
   }
@@ -172,7 +183,7 @@ export default function WorkshopForm({ mode, workshop, defaultSettings }: Worksh
                     type="date"
                     name="date"
                     id="date"
-                    defaultValue={workshop?.date?.toString() || ''}
+                    defaultValue={toDateInputValue(workshop?.date)}
                     className="mimesiss-input min-h-11"
                   />
                 </div>
@@ -241,7 +252,7 @@ export default function WorkshopForm({ mode, workshop, defaultSettings }: Worksh
                     className="mimesiss-input min-h-11 bg-muted flex items-center justify-between"
                   >
                     <span className="text-muted-foreground">Nelimitat (Conferință)</span>
-                    <input type="hidden" name="maxParticipants" value="999999" />
+                    <input type="hidden" name="maxParticipants" value={CONFERENCE_CAPACITY} />
                   </div>
                 ) : (
                   <input

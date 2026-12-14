@@ -86,10 +86,13 @@ export const settingsInput = z.object({
   ballTicketAvailableTo: z.date().nullable().optional(),
 })
 
+/** Stored capacity for conferences, which have no seat limit. */
+export const CONFERENCE_CAPACITY = 999999
+
 export const workshopInput = z.object({
   title: z.string({ message: 'Titlul este obligatoriu' }).trim().min(1, 'Titlul este obligatoriu').max(200, 'Titlul este prea lung'),
   description: z.string({ message: 'Descrierea este obligatorie' }).trim().min(1, 'Descrierea este obligatorie').max(5000, 'Descrierea este prea lungă'),
-  maxParticipants: z.number({ message: 'Numărul maxim de participanți este invalid' }).int('Numărul maxim de participanți este invalid').min(1, 'Numărul maxim de participanți este invalid').max(1000, 'Maxim 1000 de participanți'),
+  maxParticipants: z.number({ message: 'Numărul maxim de participanți este invalid' }).int('Numărul maxim de participanți este invalid').min(1, 'Numărul maxim de participanți este invalid').max(CONFERENCE_CAPACITY, 'Numărul maxim de participanți este invalid'),
   wsType: z.enum(['workshop', 'conferinta']).catch('workshop'),
   url: z
     .string()
@@ -100,6 +103,11 @@ export const workshopInput = z.object({
       'Linkul trebuie să înceapă cu https://, http:// sau /'
     )
     .optional(),
+}).superRefine((value, ctx) => {
+  // Conferences are open-capacity and store a sentinel; only workshops are capped.
+  if (value.wsType === 'workshop' && value.maxParticipants > 1000) {
+    ctx.addIssue({ code: 'custom', path: ['maxParticipants'], message: 'Maxim 1000 de participanți' })
+  }
 })
 
 export const userRoleInput = z.object({

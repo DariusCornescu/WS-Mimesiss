@@ -10,159 +10,116 @@ import { registerUserForWorkshop } from '@/lib/registration'
 import { getActiveEdition } from '@/lib/editions'
 import { parseWith, workshopInput } from '@/lib/validation'
 
-export async function createWorkshop(formData: FormData) {
-  await requireRole('admin')
+export type WorkshopFormResult = { success: true; workshopId: string } | { success: false; error: string }
 
-  await connectDB()
-
-  // Extract form data
-  const title = formData.get('title') as string
-  const description = formData.get('description') as string
-  const date = formData.get('date') as string
-  const time = formData.get('time') as string
-  const location = formData.get('location') as string
-  const instructor = formData.get('instructor') as string
-  const maxParticipantsRaw = formData.get('maxParticipants') as string
-  const maxParticipants = Number(maxParticipantsRaw)
-  const wsType = (formData.get('type') as string) || ''
-  const url = (formData.get('url') as string) || ''
-
-  const parsed = parseWith(workshopInput, {
-    title,
-    description,
-    maxParticipants,
-    wsType: (wsType || 'workshop').toLowerCase(),
-    url,
-  })
-
-  if (!parsed.ok) {
-    throw new Error(parsed.error)
+function readWorkshopForm(formData: FormData) {
+  const text = (name: string) => {
+    const value = formData.get(name)
+    return typeof value === 'string' ? value : null
   }
+  const wsType = (text('type') || 'workshop').toLowerCase()
+  return {
+    title: text('title') ?? '',
+    description: text('description') ?? '',
+    date: text('date'),
+    time: text('time') ?? '',
+    location: text('location') ?? '',
+    instructor: text('instructor') ?? '',
+    maxParticipants: Number(text('maxParticipants')),
+    wsType,
+    url: text('url') ?? '',
+  }
+}
+
+// A date input submits YYYY-MM-DD; an empty value clears the date.
+function parseWorkshopDate(value: string) {
+  if (!value.trim()) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+// Server action errors are masked in production builds, so failures are
+// returned as values the form can show instead of being thrown.
+export async function createWorkshop(formData: FormData): Promise<WorkshopFormResult> {
+  await requireRole('admin')
+  const input = readWorkshopForm(formData)
+  const parsed = parseWith(workshopInput, input)
+  if (!parsed.ok) return { success: false, error: parsed.error }
 
   try {
-    // Parse and validate date
-    let parsedDate = null;
-    if (date && date.trim()) {
-      const dateObj = new Date(date);
-      if (!isNaN(dateObj.getTime())) {
-        parsedDate = dateObj;
-      }
-    }
-
+    await connectDB()
     // Workshops belong to the active edition; refuse to create orphans
     // that no public listing would ever show.
     const activeEdition = await getActiveEdition()
     if (!activeEdition) {
-      throw new Error('Nu există o ediție activă. Marchează o ediție ca activă (db.editions.updateOne({year: N}, {$set: {status: "active"}})) înainte de a crea workshopuri.')
+      return { success: false, error: 'Nu există o ediție activă. Marchează o ediție ca activă înainte de a crea workshopuri.' }
     }
 
-    // Create the workshop
     const workshop = await Workshop.create({
       title: parsed.data.title,
       description: parsed.data.description,
-      date: parsedDate,
-      time: time || null,
-      location: location || '',
+      date: parseWorkshopDate(input.date ?? ''),
+      time: input.time || null,
+      location: input.location,
       maxParticipants: parsed.data.maxParticipants,
       currentParticipants: 0,
-      instructor: instructor || '',
+      instructor: input.instructor,
       wsType: parsed.data.wsType,
       status: 'active',
       editionId: activeEdition._id,
-      url: url || '',
+      url: parsed.data.url || '',
     })
 
-    // Revalidate the admin workshops page
     revalidatePath('/admin/workshops')
-
     return { success: true, workshopId: String(workshop._id) }
   } catch (error) {
     console.error('Error creating workshop:', error)
-    const message = error instanceof Error ? error.message : 'Unknown error occurred'
-    throw new Error('Failed to create workshop: ' + message)
+    return { success: false, error: 'Workshopul nu a putut fi creat. Încearcă din nou.' }
   }
 }
 
-export async function updateWorkshop(workshopId: string, formData: FormData) {
+export async function updateWorkshop(workshopId: string, formData: FormData): Promise<WorkshopFormResult> {
   await requireRole('admin')
-
-  await connectDB()
-
-  // Extract form data
-  const title = formData.get('title') as string
-  const description = formData.get('description') as string ?? ''
-  const date = formData.get('date') as string ?? ''
-  const time = formData.get('time') as string ?? ''
-  const location = formData.get('location') as string ?? ''
-  const instructor = formData.get('instructor') as string ?? ''
-  const maxParticipants = parseInt(formData.get('maxParticipants') as string) ?? 0
-  const wsType = formData.get('type') as string ?? 'workshop'
-  const url = formData.get('url') as string ?? ''
-
-  console.log('updateWorkshop: received url=', url)
-
-  const parsed = parseWith(workshopInput, {
-    title,
-    description,
-    maxParticipants,
-    wsType: (wsType || 'workshop').toLowerCase(),
-    url,
-  })
-
-  if (!parsed.ok) {
-    throw new Error(parsed.error)
-  }
+  const input = readWorkshopForm(formData)
+  const parsed = parseWith(workshopInput, input)
+  if (!parsed.ok) return { success: false, error: parsed.error }
 
   try {
-    // Get the existing workshop to check current participants
+    await connectDB()
     const existingWorkshop = await Workshop.findById(workshopId)
+    if (!existingWorkshop) return { success: false, error: 'Workshopul nu a fost găsit.' }
 
-    if (!existingWorkshop) {
-      throw new Error('Workshop not found')
-    }
-
-    // Validate that max participants is not less than current participants
-    if (maxParticipants < existingWorkshop.currentParticipants) {
-      throw new Error(`Maximum participants cannot be less than current participants (${existingWorkshop.currentParticipants})`)
-    }
-
-    // Parse and validate date
-    let parsedDate = null;
-    if (date && date.trim()) {
-      const dateObj = new Date(date);
-      if (!isNaN(dateObj.getTime())) {
-        parsedDate = dateObj;
+    if (parsed.data.maxParticipants < existingWorkshop.currentParticipants) {
+      return {
+        success: false,
+        error: `Numărul maxim de participanți nu poate fi mai mic decât numărul de înscriși (${existingWorkshop.currentParticipants}).`,
       }
     }
 
-    // Update the workshop
     const workshop = await Workshop.findByIdAndUpdate(
       workshopId,
       {
         title: parsed.data.title,
         description: parsed.data.description,
-        date: parsedDate,
-        time: time || null,
-        location: location || '',
+        // A form without a date field leaves the stored date untouched.
+        ...(input.date === null ? {} : { date: parseWorkshopDate(input.date) }),
+        time: input.time || null,
+        location: input.location,
         maxParticipants: parsed.data.maxParticipants,
-        instructor: instructor || '',
+        instructor: input.instructor,
         wsType: parsed.data.wsType,
-        url: url || '',
+        url: parsed.data.url || '',
       },
       { new: true }
     )
+    if (!workshop) return { success: false, error: 'Workshopul nu a fost găsit.' }
 
-    if (!workshop) {
-      throw new Error('Workshop not found')
-    }
-
-    // Revalidate the admin workshops page
     revalidatePath('/admin/workshops')
-
+    revalidatePath(`/congres/workshops/${workshopId}`)
     return { success: true, workshopId: String(workshop._id) }
   } catch (error) {
     console.error('Error updating workshop:', error)
-    throw new Error('Failed to update workshop')
+    return { success: false, error: 'Workshopul nu a putut fi actualizat. Încearcă din nou.' }
   }
 }
 

@@ -10,6 +10,7 @@ import {
   ticketCreateInput,
   userRoleInput,
   workshopInput,
+  CONFERENCE_CAPACITY,
 } from '@/lib/validation'
 
 const ID = '0123456789abcdefABCDEF01'
@@ -120,6 +121,13 @@ describe('role and status inputs', () => {
     expect(issuedTicketStatusInput.safeParse({ ticketId: ID, status: 'used' }).success).toBe(true)
     expect(issuedTicketStatusInput.safeParse({ ticketId: ID, status: 'refunded' }).success).toBe(false)
     expect(attendancePatchInput.safeParse({ registrationId: ID, confirmed: 'true' }).success).toBe(false)
+  })
+
+  it('accepts open-capacity conferences but caps workshops at 1000 seats', () => {
+    const base = { title: 'Conferință', description: 'Descriere' }
+    expect(workshopInput.safeParse({ ...base, maxParticipants: CONFERENCE_CAPACITY, wsType: 'conferinta' }).success).toBe(true)
+    expect(workshopInput.safeParse({ ...base, maxParticipants: 1000, wsType: 'workshop' }).success).toBe(true)
+    expect(workshopInput.safeParse({ ...base, maxParticipants: 1001, wsType: 'workshop' }).success).toBe(false)
   })
 
   it('falls back to a workshop type instead of failing on unknown values', () => {
