@@ -1,5 +1,5 @@
 export function isPublicPath(path: string) {
-  return path === '/' || ['/despre', '/contact', '/proiecte', '/congres'].some(prefix => path === prefix || path.startsWith(`${prefix}/`))
+  return path === '/' || ['/despre', '/contact', '/proiecte', '/congres', '/termeni-si-conditii', '/politica-de-confidentialitate'].some(prefix => path === prefix || path.startsWith(`${prefix}/`))
 }
 
 // Workshop detail pages render the registration button, which reads the signed-in

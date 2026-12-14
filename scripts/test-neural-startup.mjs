@@ -34,6 +34,24 @@ test('fast scrolling prioritizes the destination and the connecting neighbour', 
   }
 })
 
+test('data saver and 2G-class connections skip the 3D scene; unknown or fast ones do not', () => {
+  assert.equal(loading.prefersStaticStory({ saveData: true, effectiveType: '4g' }), true)
+  assert.equal(loading.prefersStaticStory({ effectiveType: 'slow-2g' }), true)
+  assert.equal(loading.prefersStaticStory({ effectiveType: '2g' }), true)
+  assert.equal(loading.prefersStaticStory({ effectiveType: '4g' }), false)
+  assert.equal(loading.prefersStaticStory(undefined), false)
+  assert.equal(loading.prefersStaticStory(null), false)
+  assert.ok(loading.SCENE_READY_TIMEOUT_MS > 0 && loading.SCENE_READY_TIMEOUT_MS <= 5000)
+})
+
+test('the reached chapter keeps a reader in place when the story falls back to static', () => {
+  const arrivals = [.19, .43, .67, .9]
+  assert.equal(loading.reachedChapter(0, arrivals), -1)
+  assert.equal(loading.reachedChapter(.19, arrivals), 0)
+  assert.equal(loading.reachedChapter(.5, arrivals), 1)
+  assert.equal(loading.reachedChapter(1, arrivals), 3)
+})
+
 test('scene work waits for a paint and cancellation removes pending animation frames', async () => {
   let sequence = 0
   const frames = new Map()

@@ -3,11 +3,33 @@ import Link from 'next/link'
 import { FaUserGraduate, FaFileAlt, FaCreditCard, FaInfoCircle } from 'react-icons/fa'
 import { RiContractFill } from 'react-icons/ri'
 
-export default function CongressInfo({ paymentEnabled, activeTicket, passiveTicket }: { paymentEnabled:boolean; activeTicket?: {price:number}; passiveTicket?: {price:number} }) {
+type TicketSummary = { price: number }
+
+/** Free tickets show "Gratuit" instead of a bare 0; a missing ticket shows nothing. */
+function TicketPrice({ ticket, className, caption, captionClassName }: { ticket?: TicketSummary; className: string; caption: string; captionClassName: string }) {
+  if (!ticket) return null
+  return (
+    <div className="text-center">
+      <div className={className}>{ticket.price > 0 ? `${ticket.price} RON` : 'Gratuit'}</div>
+      <p className={captionClassName}>{caption}</p>
+    </div>
+  )
+}
+
+/**
+ * `salesOpen` is true only while a congress edition is active and payments are on;
+ * a buy button then appears only for the participation type whose ticket is enabled.
+ * Outside an edition the page is the archive of the last one.
+ */
+export default function CongressInfo({ salesOpen, editionTitle, activeTicket, passiveTicket }: { salesOpen: boolean; editionTitle?: string; activeTicket?: TicketSummary; passiveTicket?: TicketSummary }) {
+  const canBuyPassive = salesOpen && Boolean(passiveTicket)
+  const canBuyActive = salesOpen && Boolean(activeTicket)
+  const canBuy = canBuyPassive || canBuyActive
   return (
     <>
-      <HeaderContent kicker="Congres · Informații" title='Informații MIMESISS 2025' />
+      <HeaderContent kicker="Congres · Informații" title={editionTitle ? `Informații ${editionTitle}` : 'Informații MIMESISS'} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        {!editionTitle && <p className="archive-note">Arhivă · Informațiile de pe această pagină se referă la ediția MIMESISS 2025.</p>}
         {/* Registration Process */}
         <div className="mb-16">
           <h2 className="text-3xl font-bold text-white mb-8 text-center">
@@ -23,7 +45,7 @@ export default function CongressInfo({ paymentEnabled, activeTicket, passiveTick
                 </div>
                 <h3 className="text-lg font-semibold text-white mb-3">1. Creează-ți un cont</h3>
                 <p className="mimesiss-text-secondary text-sm">
-                  Apasă pe butonul &ldquo;Înregistrare&rdquo; și completează formularul cu datele tale.
+                  Apasă pe butonul &bdquo;Creează cont&rdquo; din meniu și completează formularul cu datele tale.
                   Vei primi un e-mail de confirmare pe care trebuie să-l accesezi pentru a activa contul.
                 </p>
               </div>
@@ -66,7 +88,7 @@ export default function CongressInfo({ paymentEnabled, activeTicket, passiveTick
                 </div>
                 <h3 className="text-lg font-semibold text-white mb-3">4. Completează formularul GDPR</h3>
                 <p className="mimesiss-text-secondary text-sm">
-                  Înainte de plata taxei, descărcați și completați formularul <Link href="/docs/gdpr.pdf" className="text-accent hover:underline">GDPR</Link> și trimiteți-l împreună cu dovada plății la <Link href="mailto:secretariat@asmm-bucuresti.com" className="text-accent hover:underline">secretariat@asmm-bucuresti.com</Link>. Înscrierea se validează după primirea ambelor documente.
+                  Descarcă și completează formularul <Link href="/docs/gdpr.pdf" className="text-accent hover:underline">GDPR</Link>, apoi trimite-l la <Link href="mailto:office.asmm@gmail.com" className="text-accent hover:underline">office.asmm@gmail.com</Link>. Înscrierea se validează după primirea formularului și confirmarea plății din platformă.
                 </p>
               </div>
             </div>
@@ -79,8 +101,8 @@ export default function CongressInfo({ paymentEnabled, activeTicket, passiveTick
                 </div>
                 <h3 className="text-lg font-semibold text-white mb-3">5. Achită taxa</h3>
                 <p className="mimesiss-text-secondary text-sm">
-                  Plătește taxa de înscriere direct din contul tău prin platforma Stripe.
-                  Plata este securizată și procesată instant.
+                  Plătește taxa de înscriere direct din contul tău, prin platforma Stripe.
+                  Nu trebuie să trimiți dovada plății: biletul apare în cont după confirmare.
                 </p>
               </div>
             </div>
@@ -119,13 +141,8 @@ export default function CongressInfo({ paymentEnabled, activeTicket, passiveTick
                   </ul>
                 </div>
 
-                {passiveTicket?.price && (
-                  <div className="text-center">
-                    <div className="text-3xl font-bold text-secondary mb-2"> {passiveTicket.price} RON </div>
-                    <p className="text-gray-400">Taxa de participare</p>
-                  </div>
-                )}
-                {paymentEnabled && (
+                <TicketPrice ticket={passiveTicket} className="text-3xl font-bold text-secondary mb-2" caption="Taxa de participare" captionClassName="text-gray-400" />
+                {canBuyPassive && (
                   <Link href="/payment" className="mimesiss-btn-primary items-center">
                     Cumpără bilet
                   </Link>
@@ -173,14 +190,9 @@ export default function CongressInfo({ paymentEnabled, activeTicket, passiveTick
                   </ul>
                 </div>
 
-                {activeTicket?.price && (
-                  <div className="text-center">
-                    <div className="text-3xl font-bold text-accent mb-2">{activeTicket.price} RON</div>
-                    <p className="text-muted-foreground">Taxa comună pentru toate secțiunile</p>
-                  </div>
-                )}
+                <TicketPrice ticket={activeTicket} className="text-3xl font-bold text-accent mb-2" caption="Taxa comună pentru toate secțiunile" captionClassName="text-muted-foreground" />
 
-                {paymentEnabled && (
+                {canBuyActive && (
                   <Link href="/payment" className="mimesiss-btn-primary items-center">
                     Cumpără bilet
                   </Link>
@@ -215,20 +227,24 @@ export default function CongressInfo({ paymentEnabled, activeTicket, passiveTick
         {/* CTA Section */}
         <div className="text-center">
           <h2 className="text-3xl font-bold text-white mb-6">
-            Gata să te înregistrezi?
+            {canBuy ? 'Gata să te înregistrezi?' : 'Urmărește următoarea ediție'}
           </h2>
           <p className="text-xl text-gray-300 mb-8">
-            Alătură-te celei mai importante conferințe medico-militare pentru studenți!
+            {canBuy
+              ? 'Alătură-te celei mai importante conferințe medico-militare pentru studenți!'
+              : 'Înscrierile pentru următoarea ediție vor fi anunțate pe site.'}
           </p>
           <div className="space-y-4 sm:space-y-0 sm:space-x-4 sm:flex sm:justify-center">
+            {canBuy && (
+              <Link
+                href="/payment"
+                className="mimesiss-btn-primary inline-flex items-center"
+              >
+                Cumpără bilet
+              </Link>
+            )}
             <Link
-              href="/auth/signup"
-              className="mimesiss-btn-primary inline-flex items-center"
-            >
-              Înregistrează-te acum
-            </Link>
-            <Link
-              href="/congres/workshops"
+              href="/congres/program"
               className="mimesiss-btn-secondary inline-flex items-center"
             >
               Vezi programul

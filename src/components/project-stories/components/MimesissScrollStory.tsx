@@ -1,12 +1,12 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { neuralStoryPassages } from '../lib/neural-story-copy'
 import { mimesissScenePhotos } from '../lib/mimesiss-scene'
 import { mobileStoryFrame, mobileStoryMoments } from '../lib/mobile-story-timing'
-import { afterScenePaint } from '../lib/neural-loading'
+import { afterScenePaint, prefersStaticStory, reachedChapter, SCENE_READY_TIMEOUT_MS, type ConnectionHint } from '../lib/neural-loading'
 import type { NeuralSpace } from '../lib/neural-space'
 import styles from './MimesissScrollStory.module.css'
 
@@ -37,11 +37,18 @@ export default function MimesissScrollStory({ chapters, kicker }: { chapters: { 
   const progressRef = useRef<HTMLSpanElement>(null)
   const [automaticStatic, setAutomaticStatic] = useState(false)
   const [sceneError, setSceneError] = useState<string | null>(null)
-  const staticMode = automaticStatic || sceneError !== null
+  // The scene did not become ready in time; the copy must not wait on it.
+  const [sceneTimedOut, setSceneTimedOut] = useState(false)
+  const staticMode = automaticStatic || sceneTimedOut || sceneError !== null
+  const chapterCount = chapters.length
+  const sceneReadyRef = useRef(false)
+  // Where the reader was at the last scroll-driven frame, to keep their place if the layout turns static.
+  const readingPositionRef = useRef<{ progress: number; inside: boolean }>({ progress: 0, inside: false })
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => { setAutomaticStatic(preference.matches) }
+    const connection = (navigator as Navigator & { connection?: ConnectionHint }).connection
+    const sync = () => { setAutomaticStatic(preference.matches || prefersStaticStory(connection)) }
     sync()
     preference.addEventListener('change', sync)
     return () => preference.removeEventListener('change', sync)
@@ -51,6 +58,7 @@ export default function MimesissScrollStory({ chapters, kicker }: { chapters: { 
     const host = worldRef.current
     if (staticMode || !host || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let cancelled = false
+    let timeout = 0
     const abort = new AbortController()
     let controller: NeuralSpace | null = null
     const fail = () => { if (!cancelled) setSceneError('Scena 3D nu a putut fi afișată. Poți explora fotografiile și textele în prezentarea de mai jos.') }
@@ -63,11 +71,29 @@ export default function MimesissScrollStory({ chapters, kicker }: { chapters: { 
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return
       observer.disconnect()
+      // A slow network should not leave readers scrolling through an empty scene.
+      // Readers already past the story keep the scroll layout so the page below does not jump.
+      timeout = window.setTimeout(() => {
+        const track = trackRef.current
+        if (!cancelled && !sceneReadyRef.current && track && track.getBoundingClientRect().bottom > 0) setSceneTimedOut(true)
+      }, SCENE_READY_TIMEOUT_MS)
       void start()
     }, { rootMargin: '240px' })
     observer.observe(host)
-    return () => { cancelled = true; observer.disconnect(); abort.abort(); controller?.dispose(); if (spaceRef.current === controller) spaceRef.current = null }
+    return () => { cancelled = true; window.clearTimeout(timeout); observer.disconnect(); abort.abort(); controller?.dispose(); if (spaceRef.current === controller) spaceRef.current = null }
   }, [staticMode])
+
+  // Switching to the static layout collapses the scroll track; bring the chapter
+  // the reader had reached back into view instead of dropping them elsewhere.
+  useLayoutEffect(() => {
+    if (!staticMode) return
+    const { progress, inside } = readingPositionRef.current
+    readingPositionRef.current = { progress: 0, inside: false }
+    if (!inside) return
+    const chapter = reachedChapter(progress, arrivals)
+    const target = chapter < 0 ? trackRef.current : panelRefs.current[Math.min(chapter, chapterCount - 1)]
+    target?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [staticMode, chapterCount])
 
   // Idle signal animation: about 30 fps, only while the stage is on screen and the tab is
   // visible, and not on phones, where it would cost battery for a background detail.
@@ -124,12 +150,13 @@ export default function MimesissScrollStory({ chapters, kicker }: { chapters: { 
       if (reading) {
         const mobile = mobileStoryFrame(clamp((64 - track.getBoundingClientRect().top) / travel), mobileMoments, stops)
         progress = mobile.progress
+        // The copy follows the scroll whether or not the scene has loaded; the
+        // panels stay aria-hidden because the linear copy below serves assistive tech.
         mobilePanelRefs.current.forEach((panel, index) => {
           if (!panel) return
           const opacity = mobile.opacities[index]
           panel.style.opacity = String(opacity)
           panel.inert = opacity < .85
-          panel.setAttribute('aria-hidden', String(opacity < .1))
         })
       }
       const panelHeight = Math.max(...(reading ? mobilePanelRefs : panelRefs).current.map(panel => panel?.offsetHeight ?? 0))
@@ -139,12 +166,8 @@ export default function MimesissScrollStory({ chapters, kicker }: { chapters: { 
       const introBottom = (introRef.current?.offsetTop ?? 0) + (introRef.current?.offsetHeight ?? 0)
       const visible = document.visibilityState === 'visible' && stageBounds.bottom > 0 && stageBounds.top < window.innerHeight
       const visualReady = visible && spaceRef.current?.update(progress, { width, height, narrow: narrow && !landscape, landscape, panelHeight, introBottom })
-      if (!visualReady) mobilePanelRefs.current.forEach(panel => {
-        if (!panel) return
-        panel.style.opacity = '0'
-        panel.inert = true
-        panel.setAttribute('aria-hidden', 'true')
-      })
+      if (visualReady) sceneReadyRef.current = true
+      readingPositionRef.current = { progress, inside: trackBounds.top < 0 && trackBounds.bottom > 0 }
       if (introRef.current) introRef.current.style.opacity = String(1 - between(progress, .035, .11))
       panelRefs.current.forEach((panel, index) => {
         if (!panel) return
@@ -154,11 +177,10 @@ export default function MimesissScrollStory({ chapters, kicker }: { chapters: { 
         const partSpan = (end - start) / passage.parts
         const partStart = start + passage.part * partSpan
         const fade = Math.min(.035, partSpan * .2)
-        const opacity = reading || !visualReady ? 0 : between(progress, partStart, partStart + fade) * (1 - between(progress, partStart + partSpan - fade, partStart + partSpan))
+        const opacity = reading ? 0 : between(progress, partStart, partStart + fade) * (1 - between(progress, partStart + partSpan - fade, partStart + partSpan))
         panel.style.opacity = String(opacity)
         panel.style.setProperty('--reveal', opacity.toFixed(3))
         panel.inert = opacity < .85
-        panel.setAttribute('aria-hidden', String(opacity < .1))
       })
       if (progressRef.current) progressRef.current.style.transform = `scaleX(${progress.toFixed(3)})`
     }
@@ -211,5 +233,13 @@ export default function MimesissScrollStory({ chapters, kicker }: { chapters: { 
       </div>)}
       <div className={styles.progress} aria-hidden="true"><span ref={progressRef} /></div>
     </div>
+    {/* The visual panels show one passage at a time; assistive tech reads every chapter here, in order. */}
+    {!staticMode && <div className="sr-only">
+      {chapters.map((chapter, index) => <section key={index} aria-label={chapter.title || chapter.label}>
+        <p>{chapter.label}</p>
+        {chapter.title && <h2>{chapter.title}</h2>}
+        <p>{chapter.body}</p>
+      </section>)}
+    </div>}
   </section>
 }

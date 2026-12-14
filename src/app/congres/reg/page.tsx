@@ -1,5 +1,6 @@
 import HeaderContent from "@/components/ui/HeaderContent";
 
+export const metadata = { title: 'Regulament', description: 'Regulamentul congresului MIMESISS și al sesiunii de comunicări științifice.' };
 
 export default function RegPage() {
 	return (
