@@ -203,7 +203,13 @@ export async function registerUserForWorkshop(opts: {
           .map(id => new Types.ObjectId(id))
         const userWorkshopCount = otherIds.length === 0
           ? 0
-          : await Workshop.countDocuments({ _id: { $in: otherIds }, wsType: 'workshop' }).session(session)
+          // Registrations from earlier editions are never cleaned up, so only
+          // workshops of the same edition count toward the limit.
+          : await Workshop.countDocuments({
+            _id: { $in: otherIds },
+            wsType: 'workshop',
+            ...(workshop.editionId ? { editionId: workshop.editionId } : {}),
+          }).session(session)
 
         if (userWorkshopCount >= MAX_WORKSHOPS_PER_USER) {
           const limit = MAX_WORKSHOPS_PER_USER + await extraWorkshopPlaces(userId, session)
