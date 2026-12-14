@@ -111,9 +111,10 @@
 @media (hover: hover) { .public-card:hover, .person-card:hover { transform: translateY(-5px); box-shadow: 0 16px 35px -18px hsl(var(--foreground) / .25); } }
 @media (max-width: 760px) {
   .public-grid, .gallery-grid { grid-template-columns: 1fr; }
-  .public-page { padding: 40px 22px; }
-  .public-site .header-div { padding: 38px 22px; }
+  .public-page { padding: 40px 16px; }
+  .public-site .header-div { padding: 38px 16px; }
   .public-intro { font-size: 17px; }
+  .public-card { padding: 18px; }
   .public-card img.public-photo { height: 260px; }
 }
 @media (prefers-reduced-motion: reduce) {
