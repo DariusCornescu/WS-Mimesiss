@@ -51,14 +51,14 @@ export default async function AdminWorkshopsPage() {
           <>
             <Link
               href="/admin/workshops/assign"
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-secondary/40 bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center rounded-md border border-secondary/40 bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <FaUserPlus aria-hidden="true" className="mr-2 h-4 w-4" />
               Alocare manuală
             </Link>
             <Link
               href="/admin/workshops/new"
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-accent/50 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center rounded-md border border-accent/50 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <FaPlus aria-hidden="true" className="mr-2 h-4 w-4" />
               Workshop nou

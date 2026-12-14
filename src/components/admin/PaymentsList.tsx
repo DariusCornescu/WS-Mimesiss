@@ -130,16 +130,18 @@ export default function PaymentsList({ payments, ticketCounts }: PaymentsListPro
             <input
               id="payment-search"
               type="search"
-              placeholder="Caută după participant, email, bilet sau sumă"
+              inputMode="search"
+              autoComplete="off"
+              placeholder="Participant, email, bilet sau sumă"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              className="min-h-11 w-full rounded-lg border border-input bg-background/70 py-2 pl-11 pr-12 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-ring/30"
+              className="field pl-11 pr-12"
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-r-lg text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="btn-icon absolute right-0.5 top-1/2 -translate-y-1/2 text-muted-foreground"
                 aria-label="Șterge căutarea"
               >
                 <FaTimes aria-hidden="true" className="h-4 w-4" />
@@ -161,14 +163,14 @@ export default function PaymentsList({ payments, ticketCounts }: PaymentsListPro
         </div>
       ) : (
         <>
-          <ul className="grid gap-3 p-4 sm:p-5 xl:hidden">
+          <ul className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 md:hidden">
             {filteredPayments.map((payment) => {
               const userName = payment.user
                 ? `${payment.user.firstName} ${payment.user.lastName}`.trim() || 'Participant necunoscut'
                 : 'Participant necunoscut'
 
               return (
-                <li key={payment._id} className="rounded-xl border border-border/70 bg-background/35 p-4 shadow-sm">
+                <li key={payment._id} className="flex flex-col rounded-xl border border-border bg-card p-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <p className="font-semibold text-foreground">{userName}</p>
@@ -181,7 +183,7 @@ export default function PaymentsList({ payments, ticketCounts }: PaymentsListPro
                     <PaymentBadges payment={payment} ticketCount={ticketCounts[payment._id]} />
                   </div>
 
-                  <dl className="mt-4 grid gap-3 border-t border-border/60 pt-4 sm:grid-cols-2">
+                  <dl className="mt-4 grid gap-3 border-t border-border pt-4">
                     <div>
                       <dt className="text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">Data</dt>
                       <dd className="mt-1 text-sm text-foreground">{formatDate(payment.createdAt)}</dd>
@@ -192,7 +194,7 @@ export default function PaymentsList({ payments, ticketCounts }: PaymentsListPro
                     </div>
                   </dl>
 
-                  <div className="mt-4 flex justify-end border-t border-border/60 pt-3">
+                  <div className="mt-auto flex justify-end pt-3">
                     {isManualPayment(payment) ? <DeletePaymentButton paymentId={payment._id} userName={userName} /> : <StripePaymentNote />}
                   </div>
                 </li>
@@ -200,12 +202,19 @@ export default function PaymentsList({ payments, ticketCounts }: PaymentsListPro
             })}
           </ul>
 
-          <div className="hidden overflow-x-auto xl:block">
+          <div className="hidden overflow-x-auto md:block">
             <table className="min-w-full divide-y divide-border/70">
               <thead className="bg-muted/45">
                 <tr>
-                  {['Participant', 'Bilet și status', 'Sumă', 'Data', 'ID Stripe', 'Acțiuni'].map((label) => (
-                    <th key={label} scope="col" className="px-5 py-3 text-left text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                  {[
+                    { label: 'Participant', className: '' },
+                    { label: 'Bilet și status', className: '' },
+                    { label: 'Sumă', className: '' },
+                    { label: 'Data', className: '' },
+                    { label: 'ID Stripe', className: 'hidden xl:table-cell' },
+                    { label: 'Acțiuni', className: 'text-right' },
+                  ].map(({ label, className }) => (
+                    <th key={label} scope="col" className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground ${className}`}>
                       {label}
                     </th>
                   ))}
@@ -219,21 +228,21 @@ export default function PaymentsList({ payments, ticketCounts }: PaymentsListPro
 
                   return (
                     <tr key={payment._id} className="transition-colors hover:bg-muted/30">
-                      <td className="px-5 py-4 align-top">
+                      <td className="px-4 py-4 align-top">
                         <p className="text-sm font-semibold text-foreground">{userName}</p>
                         <p className="mt-1 max-w-64 break-all text-xs text-muted-foreground">{payment.user?.email || payment.clerkId}</p>
                       </td>
-                      <td className="px-5 py-4 align-top">
+                      <td className="px-4 py-4 align-top">
                         <PaymentBadges payment={payment} ticketCount={ticketCounts[payment._id]} />
                       </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-sm font-semibold text-foreground">{formatCurrency(payment.amount, payment.currency)}</td>
-                      <td className="whitespace-nowrap px-5 py-4 text-sm text-muted-foreground">{formatDate(payment.createdAt)}</td>
-                      <td className="px-5 py-4">
+                      <td className="whitespace-nowrap px-4 py-4 text-sm font-semibold text-foreground">{formatCurrency(payment.amount, payment.currency)}</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-sm text-muted-foreground">{formatDate(payment.createdAt)}</td>
+                      <td className="hidden px-4 py-4 xl:table-cell">
                         <p className="max-w-40 truncate font-mono text-xs text-muted-foreground" title={payment.stripePaymentIntentId || undefined}>
                           {payment.stripePaymentIntentId || 'Nedisponibil'}
                         </p>
                       </td>
-                      <td className="px-5 py-4">
+                      <td className="px-4 py-4 text-right">
                         {isManualPayment(payment) ? <DeletePaymentButton paymentId={payment._id} userName={userName} /> : <StripePaymentNote />}
                       </td>
                     </tr>
