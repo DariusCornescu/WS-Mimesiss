@@ -4,17 +4,29 @@ import Link from 'next/link'
 import { FaArrowRight, FaCheckCircle, FaCircle, FaTimes } from 'react-icons/fa'
 import { getMyRegistrations } from '@/app/congres/workshops/actions'
 import { getAppSettings } from '@/lib/settings'
+import { getActiveEdition } from '@/lib/editions'
+import { currentEpochSeconds } from '@/lib/path-project'
 import PageIntro from '@/components/ui/PageIntro'
+import CancelRegistrationButton from '@/components/CancelRegistrationButton'
 
 export default async function RegistrationsPage() {
   const clerkUser = await currentUser()
   if (!clerkUser) redirect('/auth/login')
 
-  const [registrations, appSettings] = await Promise.all([
+  const [registrations, appSettings, activeEdition] = await Promise.all([
     getMyRegistrations(),
     getAppSettings(),
+    getActiveEdition(),
   ])
   const workshopVisibleToPublic = appSettings.workshopVisibleToPublic || false
+  // Same window the server enforces when cancelling.
+  const now = currentEpochSeconds() * 1000
+  const deadline = appSettings.registrationDeadline ? Date.parse(appSettings.registrationDeadline) : null
+  const canCancel = (registration: (typeof registrations)[number]) =>
+    appSettings.globalRegistrationEnabled && appSettings.allowCancelRegistration && Boolean(activeEdition)
+    && registration.workshop.status === 'active' && registration.workshop.editionId === activeEdition?._id
+    && !registration.attendance.confirmed
+    && (registration.workshop.wsType !== 'workshop' || deadline === null || deadline > now)
 
   return (
     <div className="space-y-6">
@@ -62,15 +74,23 @@ export default async function RegistrationsPage() {
                   )}
                 </div>
 
-                {workshopVisibleToPublic && (
-                  <Link
-                    href={`/congres/workshops/${registration.workshop._id || registration.workshop.id || ''}`}
-                    className="inline-flex min-h-11 flex-shrink-0 items-center gap-2 rounded-lg border border-border bg-muted px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    Detalii {registration.workshop.wsType === 'workshop' ? 'workshop' : 'conferință'}
-                    <FaArrowRight aria-hidden="true" />
-                  </Link>
-                )}
+                <div className="flex flex-col gap-3 sm:items-end">
+                  {canCancel(registration) && (
+                    <CancelRegistrationButton
+                      workshopId={String(registration.workshop._id || registration.workshop.id || '')}
+                      title={registration.workshop.title}
+                    />
+                  )}
+                  {workshopVisibleToPublic && (
+                    <Link
+                      href={`/congres/workshops/${registration.workshop._id || registration.workshop.id || ''}`}
+                      className="inline-flex min-h-11 flex-shrink-0 items-center gap-2 rounded-lg border border-border bg-muted px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      Detalii {registration.workshop.wsType === 'workshop' ? 'workshop' : 'conferință'}
+                      <FaArrowRight aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
               </div>
             </li>
           ))}

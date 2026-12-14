@@ -103,7 +103,7 @@ export async function registerForWorkshop(formData: FormData): Promise<ActionRes
 }
 
 interface registrationsWithWorkshops extends Registrations {
-  workshop: WorkshopType;
+  workshop: WorkshopType & { editionId?: string | null };
   attendance: {
     confirmed: boolean;
     confirmedAt?: Date | string;
@@ -163,6 +163,7 @@ export async function getMyRegistrations(): Promise<registrationsWithWorkshops[]
           'workshop.status': 1,
           'workshop.wsType': 1,
           'workshop.url': 1,
+          'workshop.editionId': { $toString: '$workshop.editionId' },
           'workshop.createdAt': 1,
           'workshop.updatedAt': 1,
           attendance: {
