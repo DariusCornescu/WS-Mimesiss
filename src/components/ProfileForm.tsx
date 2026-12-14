@@ -1,11 +1,10 @@
 'use client'
 
-import { useState, useTransition, useEffect } from 'react';
+import { useState, useTransition, useEffect, useRef } from 'react';
 import { useUser } from '@clerk/nextjs';
 import { FaSave, FaEnvelope, FaUser, FaPhone, FaUniversity, FaMapMarkerAlt } from 'react-icons/fa';
 import { updateProfile } from '../app/dashboard/profile/actions';
-import { UserType } from '@/types/models';
-import { useMongoUser } from '@/hooks/useMongoUser';
+import { UserType, type User } from '@/types/models';
 import { studyYears } from '@/lib/registration-profile';
 import Card from '@/components/ui/Card';
 import FormMessage from '@/components/FormMessage';
@@ -28,7 +27,14 @@ const CATEGORIES: { value: UserType; label: string }[] = [
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const yearLabel = (userType: UserType, year: number) => userType === 'elev' ? `a ${ROMAN[year]}-a` : `Anul ${ROMAN[year]}`;
 
-export default function ProfileForm() {
+interface ProfileFormProps {
+  /** Loaded once by the page, so the form and the account summary share one record. */
+  mongoUser: User | null;
+  /** Called after a successful save so the page can reload the record. */
+  onSaved?: () => void;
+}
+
+export default function ProfileForm({ mongoUser, onSaved }: ProfileFormProps) {
   const { isLoaded, user } = useUser();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -42,10 +48,13 @@ export default function ProfileForm() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const { user: mongoUser } = useMongoUser();
+  // Seed the fields once per account. Re-seeding whenever the Clerk user or the
+  // record changes (e.g. after user.reload()) reverted just-saved edits.
+  const seededFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (user && mongoUser) {
+    if (mongoUser && seededFor.current !== mongoUser.clerkId) {
+      seededFor.current = mongoUser.clerkId;
       setFirstName(mongoUser.firstName ?? '');
       setLastName(mongoUser.lastName ?? '');
       setUserType((mongoUser.userType as UserType | undefined) ?? 'student');
@@ -55,7 +64,7 @@ export default function ProfileForm() {
       setStudyYear(mongoUser.studyYear ? String(mongoUser.studyYear) : '');
       setCity(mongoUser.city ?? '');
     }
-  }, [user, mongoUser]);
+  }, [mongoUser]);
 
   const changeCategory = (next: UserType) => {
     setUserType(next);
@@ -78,6 +87,7 @@ export default function ProfileForm() {
           return;
         }
         setMessage(result.message);
+        onSaved?.();
         await user?.reload();
       } catch (err) {
         console.error('Error updating profile:', err);
