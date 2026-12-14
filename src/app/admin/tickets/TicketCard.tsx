@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { FaCheck, FaTicketSimple } from 'react-icons/fa6'
 import type { Ticket } from '@/types/models'
-import { deleteTicket } from './actions'
+import { deleteTicket, updateTicket } from './actions'
 
 interface TicketCardProps {
   ticket: Ticket
@@ -22,6 +22,8 @@ export function TicketCard({ ticket }: TicketCardProps) {
   const deleteButtonRef = useRef<HTMLButtonElement>(null)
   const router = useRouter()
   const ticketId = ticket._id || ticket.id || ''
+  // A ticket type with sales can never be deleted; offer to disable it instead.
+  const hasSales = (ticket.sold ?? 0) > 0
 
   useEffect(() => {
     if (isConfirmingDelete) {
@@ -34,11 +36,34 @@ export function TicketCard({ ticket }: TicketCardProps) {
     setError('')
 
     try {
-      await deleteTicket(ticketId)
+      const result = await deleteTicket(ticketId)
+      if (!result.success) {
+        setError(result.error)
+        return
+      }
       router.refresh()
     } catch (caughtError) {
       console.error('Error deleting ticket:', caughtError)
       setError('Biletul nu a putut fi șters. Încearcă din nou.')
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
+  const handleDisable = async () => {
+    setIsDeleting(true)
+    setError('')
+
+    try {
+      const result = await updateTicket(ticketId, { enabled: false })
+      if (!result.success) {
+        setError(result.error)
+        return
+      }
+      router.refresh()
+    } catch (caughtError) {
+      console.error('Error disabling ticket:', caughtError)
+      setError('Biletul nu a putut fi dezactivat. Încearcă din nou.')
     } finally {
       setIsDeleting(false)
     }
@@ -119,21 +144,45 @@ export function TicketCard({ ticket }: TicketCardProps) {
         >
           Editează
         </Link>
-        <button
-          ref={deleteButtonRef}
-          type="button"
-          onClick={() => {
-            setError('')
-            setIsConfirmingDelete(true)
-          }}
-          disabled={isDeleting || isConfirmingDelete}
-          aria-expanded={isConfirmingDelete}
-          aria-controls={isConfirmingDelete ? confirmPanelId : undefined}
-          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Șterge
-        </button>
+        {hasSales ? (
+          ticket.enabled !== false ? (
+            <button
+              type="button"
+              onClick={handleDisable}
+              disabled={isDeleting}
+              aria-busy={isDeleting}
+              title="Biletul are vânzări și nu poate fi șters"
+              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-border bg-muted px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isDeleting ? 'Se dezactivează…' : 'Dezactivează'}
+            </button>
+          ) : (
+            <p className="flex min-h-11 flex-1 items-center justify-center rounded-md border border-border bg-background/40 px-4 py-2 text-center text-xs text-muted-foreground">
+              Are vânzări, deci nu poate fi șters
+            </p>
+          )
+        ) : (
+          <button
+            ref={deleteButtonRef}
+            type="button"
+            onClick={() => {
+              setError('')
+              setIsConfirmingDelete(true)
+            }}
+            disabled={isDeleting || isConfirmingDelete}
+            aria-expanded={isConfirmingDelete}
+            aria-controls={isConfirmingDelete ? confirmPanelId : undefined}
+            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Șterge
+          </button>
+        )}
       </div>
+      {hasSales && error && (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          {error}
+        </p>
+      )}
 
       {isConfirmingDelete && (
         <div

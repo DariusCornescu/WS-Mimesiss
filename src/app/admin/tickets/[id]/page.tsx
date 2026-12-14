@@ -3,6 +3,7 @@ import { redirect, notFound } from 'next/navigation'
 import { syncUserWithDatabase } from '@/lib/auth'
 import { User as UserType } from '@/types/models'
 import { getTicketById } from '../actions'
+import { ticketsTaken } from '@/lib/ticket-stock'
 import EditTicketForm from '@/components/admin/EditTicketForm'
 
 interface EditTicketPageProps {
@@ -35,9 +36,13 @@ export default async function EditTicketPage({ params }: EditTicketPageProps) {
 		notFound()
 	}
 
+	// getTicketById has already connected to the database.
+	const ticketId = ticket._id?.toString() || ticket.id?.toString() || id
+	const sold = (await ticketsTaken([ticketId])).get(ticketId) ?? 0
+
 	// Prepare serialized ticket data for the client component
 	const ticketData = {
-		id: ticket._id?.toString() || ticket.id?.toString() || id,
+		id: ticketId,
 		title: ticket.title,
 		description: ticket.description,
 		price: ticket.price,
@@ -48,6 +53,7 @@ export default async function EditTicketPage({ params }: EditTicketPageProps) {
 		maxQuantity: ticket.maxQuantity ?? null,
 		workshopAccess: ticket.workshopAccess === true,
 		extraWorkshops: ticket.extraWorkshops ?? 0,
+		sold,
 	}
 
 	return <EditTicketForm ticket={ticketData} />
