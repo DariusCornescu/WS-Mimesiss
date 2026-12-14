@@ -10,7 +10,7 @@ import WorkshopAdminRow from '@/components/admin/WorkshopAdminRow'
 import { DownloadReportButton } from '@/components/admin/DownloadReportButton'
 import RecountParticipantsButton from '@/components/admin/RecountParticipantsButton'
 import PageIntro from '@/components/ui/PageIntro'
-import { getRegistrations } from '@/app/admin/workshops/actions'
+import { registrationsByWorkshop } from '@/lib/workshop-registrations'
 
 export default async function AdminWorkshopsPage() {
   const clerkUser = await currentUser()
@@ -31,16 +31,15 @@ export default async function AdminWorkshopsPage() {
   // Fetch all workshops
   const workshops = await Workshop.find({}).sort({ date: 1 }).lean() as unknown as WorkshopType[]
 
-  // Fetch registrations for all workshops and serialize
-  const workshopsWithRegistrations = await Promise.all(
-    workshops.map(async (workshop) => {
-      const registrations = await getRegistrations(workshop._id?.toString() || workshop.id || '')
-      return {
-        workshop: JSON.parse(JSON.stringify(workshop)),
-        registrations: JSON.parse(JSON.stringify(registrations)),
-      }
-    })
-  )
+  // The admin is authorized once above; registrations and their users for
+  // every workshop then load in two queries instead of an auth check and
+  // three queries per workshop.
+  const workshopIds = workshops.map(workshop => workshop._id?.toString() || workshop.id || '')
+  const registrationsById = await registrationsByWorkshop(workshopIds)
+  const workshopsWithRegistrations = workshops.map((workshop, index) => ({
+    workshop: JSON.parse(JSON.stringify(workshop)),
+    registrations: JSON.parse(JSON.stringify(registrationsById.get(workshopIds[index]) ?? [])),
+  }))
 
   return (
     <div className="space-y-6">

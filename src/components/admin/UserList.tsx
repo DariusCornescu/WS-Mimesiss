@@ -14,7 +14,7 @@ import {
   FaTrash,
   FaUser
 } from 'react-icons/fa'
-import { deleteUser, updateUserRole } from '@/app/admin/users/actions'
+import { deleteUser, getUserDeletionImpact, updateUserRole } from '@/app/admin/users/actions'
 import type { User, UserType } from '@/types/models'
 import SimpleUserQRCode from '@/components/SimpleUserQRCode'
 
@@ -46,6 +46,11 @@ export default function UserList({ users, currentUserId, onRefresh }: UserListPr
   const [isPending, startTransition] = useTransition()
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [deletionImpact, setDeletionImpact] = useState<
+    | { userId: string; activeTickets: number; registrations: number }
+    | { userId: string; error: string }
+    | null
+  >(null)
 
   const router = useRouter()
 
@@ -124,6 +129,10 @@ export default function UserList({ users, currentUserId, onRefresh }: UserListPr
         formData.append('userType', editData.userType)
 
         const result = await updateUserRole(formData)
+        if (!result.success) {
+          setError(result.error)
+          return
+        }
         setMessage(result.message)
         setEditingUserId(null)
 
@@ -147,8 +156,19 @@ export default function UserList({ users, currentUserId, onRefresh }: UserListPr
 
   const handleDeleteUser = (userId: string) => {
     setDeletingUserId(userId)
+    setDeletionImpact(null)
     setMessage('')
     setError('')
+    // Count what the delete would cancel so the confirmation can state it.
+    getUserDeletionImpact(userId)
+      .then(result => {
+        setDeletionImpact(result.success
+          ? { userId, activeTickets: result.activeTickets, registrations: result.registrations }
+          : { userId, error: result.error })
+      })
+      .catch(() => {
+        setDeletionImpact({ userId, error: 'Nu am putut verifica biletele și înscrierile utilizatorului.' })
+      })
   }
 
   const confirmDeleteUser = async (userId: string) => {
@@ -159,6 +179,10 @@ export default function UserList({ users, currentUserId, onRefresh }: UserListPr
         formData.append('userId', userId)
 
         const result = await deleteUser(formData)
+        if (!result.success) {
+          setError(result.error)
+          return
+        }
         setMessage(result.message)
         setDeletingUserId(null)
 
@@ -659,7 +683,7 @@ export default function UserList({ users, currentUserId, onRefresh }: UserListPr
                   className="min-h-12 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
                   disabled={isPending}
                 >
-                  <option value="">Selectează tip</option>
+                  <option value="" disabled>Selectează tip</option>
                   <option value="student">Student</option>
                   <option value="elev">Elev</option>
                   <option value="rezident">Rezident</option>
@@ -722,9 +746,19 @@ export default function UserList({ users, currentUserId, onRefresh }: UserListPr
               </div>
             </div>
 
-            <p className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm font-medium text-destructive">
-              Această acțiune nu poate fi anulată.
-            </p>
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm font-medium text-destructive" aria-live="polite">
+              {deletionImpact?.userId !== deletingUser.clerkId ? (
+                <p>Se verifică biletele și înscrierile utilizatorului…</p>
+              ) : 'error' in deletionImpact ? (
+                <p>{deletionImpact.error} Toate biletele active și înscrierile lui vor fi anulate.</p>
+              ) : (
+                <p>
+                  Se vor anula {deletionImpact.activeTickets === 1 ? '1 bilet activ' : `${deletionImpact.activeTickets} bilete active`} (inclusiv cele plătite)
+                  {' '}și {deletionImpact.registrations === 1 ? '1 înscriere' : `${deletionImpact.registrations} înscrieri`} la workshopuri.
+                </p>
+              )}
+              <p className="mt-2">Contul de autentificare va fi șters. Această acțiune nu poate fi anulată.</p>
+            </div>
 
             {error && (
               <div role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm font-medium text-destructive">
