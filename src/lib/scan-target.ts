@@ -1,20 +1,31 @@
+export type ScannedCode =
+  | { kind: 'ticket'; id: string }
+  | { kind: 'person'; id: string }
+
 /**
- * Maps the text of a scanned QR code to the staff page it opens: an issued
- * ticket (/ticket/<objectId>) or a personal attendance code (/qr/<clerkId>).
- * Anything else returns null so the scanner can say the code is unknown.
+ * Reads a scanned QR code: an issued ticket (/ticket/<objectId>) or a
+ * personal attendance code (/qr/<clerkId>). Anything else returns null so
+ * the scanner can say the code is unknown.
  */
-export function scanTarget(raw: string): string | null {
+export function parseScan(raw: string): ScannedCode | null {
   if (raw.includes('/ticket/')) {
     const ticketId = raw.split('/ticket/')[1]?.split(/[?#/]/)[0]?.trim() || ''
-    return /^[a-fA-F0-9]{24}$/.test(ticketId) ? `/dashboard/moderator/tickets/${ticketId}` : null
+    return /^[a-fA-F0-9]{24}$/.test(ticketId) ? { kind: 'ticket', id: ticketId } : null
   }
   if (raw.includes('/qr/')) {
     const userId = raw.split('/qr/')[1]?.split(/[?#/]/)[0]?.trim() || ''
-    return /^[A-Za-z0-9_-]{1,128}$/.test(userId)
-      ? `/dashboard/moderator/attendance/${encodeURIComponent(userId)}`
-      : null
+    return /^[A-Za-z0-9_-]{1,128}$/.test(userId) ? { kind: 'person', id: userId } : null
   }
   return null
+}
+
+/** The staff page a scanned code belongs to, or null for an unknown code. */
+export function scanTarget(raw: string): string | null {
+  const code = parseScan(raw)
+  if (!code) return null
+  return code.kind === 'ticket'
+    ? `/dashboard/moderator/tickets/${code.id}`
+    : `/dashboard/moderator/attendance/${encodeURIComponent(code.id)}`
 }
 
 /** Minimum gap between two decode attempts: about 8 per second. */
