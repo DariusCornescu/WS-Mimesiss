@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TicketStatusToggle from '../../src/components/moderator/TicketStatusToggle'
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }))
@@ -17,16 +17,21 @@ beforeEach(() => {
   router.refresh.mockReset()
 })
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 describe('TicketStatusToggle', () => {
   it('does not undo a validation when an admin taps the main button again', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(respond('used', 1))
     render(<TicketStatusToggle ticketId={ticketId} initialStatus="active" canReactivate large />)
 
     fireEvent.click(screen.getByRole('button', { name: /Confirmă intrarea/ }))
-    expect(await screen.findByRole('status')).toHaveTextContent('Intrare confirmată')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Intrare confirmată'))
 
-    const main = screen.getByRole('button', { name: /Folosit/ })
-    expect(main).toBeDisabled()
+    // The button re-renders after the response settles; wait for its final state.
+    const main = await screen.findByRole('button', { name: /Folosit/ })
+    await waitFor(() => expect(main).toBeDisabled())
     fireEvent.click(main)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ ticketId, status: 'used' })
