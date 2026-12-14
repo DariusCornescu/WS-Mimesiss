@@ -50,7 +50,8 @@ export const ticketUpdateInput = z.object(ticketFields).partial()
 export const manualPaymentInput = z.object({
   clerkId: z.string({ message: 'clerkId este obligatoriu' }).trim().min(1, 'clerkId este obligatoriu').max(128),
   ticketId: objectId,
-  amount: z.number({ message: 'Suma trebuie să fie un număr întreg de bani' }).int('Suma trebuie să fie un număr întreg de bani').positive('Suma trebuie să fie pozitivă'),
+  // 0 records a complimentary ticket (speakers, volunteers).
+  amount: z.number({ message: 'Suma trebuie să fie un număr întreg de bani' }).int('Suma trebuie să fie un număr întreg de bani').min(0, 'Suma nu poate fi negativă'),
   currency: z.enum(['RON', 'EUR'], { message: 'Monedă invalidă' }).optional().default('RON'),
   status: z.enum(['pending', 'completed']).default('completed'),
   stripeSessionId: z.string().trim().min(1).max(255).optional(),

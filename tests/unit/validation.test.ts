@@ -75,8 +75,12 @@ describe('manualPaymentInput', () => {
     expect(parsed).not.toHaveProperty('fulfillmentComplete')
   })
 
-  it.each([0, -100, 10.5])('rejects non-positive or fractional amount %s', amount => {
+  it.each([-100, 10.5])('rejects negative or fractional amount %s', amount => {
     expect(manualPaymentInput.safeParse({ clerkId: 'user_1', ticketId: ID, amount }).success).toBe(false)
+  })
+
+  it('accepts 0 for a complimentary ticket', () => {
+    expect(manualPaymentInput.safeParse({ clerkId: 'user_1', ticketId: ID, amount: 0 }).success).toBe(true)
   })
 })
 
