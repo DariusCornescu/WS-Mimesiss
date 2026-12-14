@@ -15,8 +15,11 @@ export default function SimpleUserQRCode({ userId, userName }: SimpleUserQRCodeP
 	const [qrUrl, setQrUrl] = useState<string>('');
 	const [qrDataUrl, setQrDataUrl] = useState<string>('');
 	const [isLoading, setIsLoading] = useState(true);
+	const [hasError, setHasError] = useState(false);
 
 	const generateQRCode = useCallback(async (url: string) => {
+		setIsLoading(true);
+		setHasError(false);
 		try {
 			const dataUrl = await QRCode.toDataURL(url, {
 				width: 300,
@@ -31,6 +34,7 @@ export default function SimpleUserQRCode({ userId, userName }: SimpleUserQRCodeP
 			setIsLoading(false);
 		} catch (error) {
 			console.error('Error generating QR code:', error);
+			setHasError(true);
 			setIsLoading(false);
 		}
 	}, []); // Add state setters as dependencies
@@ -100,6 +104,23 @@ export default function SimpleUserQRCode({ userId, userName }: SimpleUserQRCodeP
 				<div className="flex justify-center">
 					<div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
 				</div>
+			</div>
+		);
+	}
+
+	if (hasError || !qrDataUrl) {
+		return (
+			<div className="p-6 text-center space-y-4">
+				<p role="alert" className="text-sm text-destructive">
+					Nu am putut genera codul QR. Încearcă din nou.
+				</p>
+				<button
+					type="button"
+					onClick={() => qrUrl && generateQRCode(qrUrl)}
+					className="inline-flex items-center px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg"
+				>
+					Încearcă din nou
+				</button>
 			</div>
 		);
 	}

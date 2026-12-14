@@ -16,6 +16,7 @@ export default function TicketQRPopover({ ticketId, ticketLabel, detail }: Ticke
   const [open, setOpen] = useState(false)
   const [qrDataUrl, setQrDataUrl] = useState<string>('')
   const [generated, setGenerated] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     if (!open) return
@@ -31,16 +32,23 @@ export default function TicketQRPopover({ ticketId, ticketLabel, detail }: Ticke
   }, [open])
 
   const handleOpen = async () => {
+    setError('')
     if (!generated) {
-      const url = `${window.location.origin}/ticket/${ticketId}`
-      const dataUrl = await QRCode.toDataURL(url, {
-        width: 280,
-        margin: 2,
-        color: { dark: BRAND.primaryDeep, light: '#FFFFFF' },
-        errorCorrectionLevel: 'M',
-      })
-      setQrDataUrl(dataUrl)
-      setGenerated(true)
+      try {
+        const url = `${window.location.origin}/ticket/${ticketId}`
+        const dataUrl = await QRCode.toDataURL(url, {
+          width: 280,
+          margin: 2,
+          color: { dark: BRAND.primaryDeep, light: '#FFFFFF' },
+          errorCorrectionLevel: 'M',
+        })
+        setQrDataUrl(dataUrl)
+        setGenerated(true)
+      } catch (err) {
+        console.error('Error generating ticket QR code:', err)
+        setError('Nu am putut genera codul QR. Apasă din nou pentru a reîncerca.')
+        return
+      }
     }
     setOpen(true)
   }
@@ -58,6 +66,7 @@ export default function TicketQRPopover({ ticketId, ticketLabel, detail }: Ticke
       >
         <FaQrcode className="size-10" aria-hidden="true" />
       </button>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 
       {open && (
         <div
