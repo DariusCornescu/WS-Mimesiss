@@ -35,7 +35,8 @@ const congressLinks = [
   { href: '/congres/ghid', label: 'Ghid abstracte' },
 ]
 
-export default function AssociationHeader() {
+/** `ticketHref` adds a "Bilete" entry to the main and mobile navigation while tickets are on sale. */
+export default function AssociationHeader({ ticketHref }: { ticketHref?: string } = {}) {
   const pathname = usePathname()
   const [openPath, setOpenPath] = useState<string | null>(null)
   const [congressOpen, setCongressOpen] = useState(false)
@@ -47,6 +48,7 @@ export default function AssociationHeader() {
   const previousPathRef = useRef(pathname)
   const open = openPath === pathname
   const inCongress = pathname.startsWith('/congres')
+  const primaryLinks = ticketHref ? [...links, { href: ticketHref, label: 'Bilete' }] : links
 
   useEffect(() => {
     let controller: AbortController | undefined
@@ -132,7 +134,7 @@ export default function AssociationHeader() {
         </Link>
 
         <nav aria-label="Navigație principală" className={styles.desktopNav}>
-          {links.map(({ href, label }) => (
+          {primaryLinks.map(({ href, label }) => (
             <Link key={href} href={href} aria-current={isPrimaryActive(href) ? 'page' : undefined}>
               {label}
             </Link>
@@ -182,7 +184,7 @@ export default function AssociationHeader() {
         </div>
         <div className={styles.mobileScroll}>
           <nav aria-label="Navigație principală mobilă" className={styles.mobileNav}>
-            {links.filter(link => !['/proiecte', '/congres'].includes(link.href)).map(({ href, label }) => <Link key={href} href={href} aria-current={isPrimaryActive(href) ? 'page' : undefined} onClick={closeMenu}>{label}</Link>)}
+            {primaryLinks.filter(link => !['/proiecte', '/congres'].includes(link.href)).map(({ href, label }) => <Link key={href} href={href} aria-current={isPrimaryActive(href) ? 'page' : undefined} onClick={closeMenu}>{label}</Link>)}
           </nav>
           <section className={styles.mobileProjects} aria-labelledby="mobile-projects-title">
             <div className={styles.mobileSectionHeading}><h2 id="mobile-projects-title">Proiectele noastre</h2><Link href="/proiecte" onClick={closeMenu}>Vezi toate <FaArrowRight aria-hidden="true" /></Link></div>

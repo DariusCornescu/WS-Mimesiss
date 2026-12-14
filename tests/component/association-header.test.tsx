@@ -244,6 +244,27 @@ describe('AssociationHeader congress navigation', () => {
   })
 })
 
+describe('AssociationHeader tickets entry', () => {
+  it('adds "Bilete" to the main and mobile navigation while tickets are on sale', async () => {
+    mockState.pathname = '/'
+    const user = userEvent.setup()
+    render(<AssociationHeader ticketHref="/payment" />)
+    await act(async () => {})
+
+    const primaryNav = screen.getByRole('navigation', { name: 'Navigație principală' })
+    expect(within(primaryNav).getByRole('link', { name: 'Bilete' })).toHaveAttribute('href', '/payment')
+
+    await user.click(screen.getByRole('button', { name: 'Deschide meniul' }))
+    const mobileNav = screen.getByRole('navigation', { name: 'Navigație principală mobilă' })
+    expect(within(mobileNav).getByRole('link', { name: 'Bilete' })).toHaveAttribute('href', '/payment')
+  })
+
+  it('omits the entry when nothing is on sale', async () => {
+    await renderHeader()
+    expect(screen.queryByRole('link', { name: 'Bilete' })).not.toBeInTheDocument()
+  })
+})
+
 describe('AssociationHeader account controls', () => {
   it('offers sign-in links when the session lookup fails', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
