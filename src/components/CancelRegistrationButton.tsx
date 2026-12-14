@@ -1,18 +1,22 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { registerForWorkshop } from '@/app/congres/workshops/actions'
 import { useToast } from '@/components/ui/ToastProvider'
+import Sheet from '@/components/ui/Sheet'
 
-/** Cancels a registration from the account, without the public workshop pages. */
+/**
+ * Cancels a registration from the account, without the public workshop pages.
+ * The first tap opens a confirm step; the seat is released only from there.
+ */
 export default function CancelRegistrationButton({ workshopId, title }: { workshopId: string; title: string }) {
   const router = useRouter()
   const { showToast } = useToast()
   const [isPending, startTransition] = useTransition()
+  const [confirming, setConfirming] = useState(false)
 
   function cancel() {
-    if (!window.confirm(`Sigur vrei să anulezi înscrierea la „${title}”? Locul tău va fi eliberat.`)) return
     const formData = new FormData()
     formData.set('workshopId', workshopId)
     formData.set('action', 'cancel')
@@ -23,6 +27,7 @@ export default function CancelRegistrationButton({ workshopId, title }: { worksh
           showToast(result.error || 'A apărut o eroare. Te rugăm încearcă din nou.', 'error')
           return
         }
+        setConfirming(false)
         showToast('Înscrierea a fost anulată.', 'info')
         router.refresh()
       } catch {
@@ -32,13 +37,33 @@ export default function CancelRegistrationButton({ workshopId, title }: { worksh
   }
 
   return (
-    <button
-      type="button"
-      onClick={cancel}
-      disabled={isPending}
-      className="inline-flex min-h-11 flex-shrink-0 items-center justify-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive disabled:cursor-wait disabled:opacity-60"
-    >
-      {isPending ? 'Se anulează…' : 'Anulează înscrierea'}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        disabled={isPending}
+        className="btn-danger min-h-11 flex-shrink-0 px-4 text-sm"
+      >
+        {isPending ? 'Se anulează…' : 'Anulează înscrierea'}
+      </button>
+      <Sheet
+        open={confirming}
+        onClose={() => { if (!isPending) setConfirming(false) }}
+        title="Anulezi înscrierea?"
+        description={`Locul tău la „${title}” se eliberează pentru alt participant.`}
+        footer={(
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary flex-1" onClick={() => setConfirming(false)} disabled={isPending}>
+              Păstrează locul
+            </button>
+            <button type="button" className="btn-danger flex-1" onClick={cancel} disabled={isPending} aria-busy={isPending || undefined}>
+              {isPending ? 'Se anulează…' : 'Da, anulează'}
+            </button>
+          </div>
+        )}
+      >
+        <p className="text-sm leading-6 text-muted-foreground">Te poți înscrie din nou doar dacă mai sunt locuri și înscrierile sunt deschise.</p>
+      </Sheet>
+    </>
   )
 }
