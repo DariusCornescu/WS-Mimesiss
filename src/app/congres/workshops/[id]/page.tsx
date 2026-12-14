@@ -6,16 +6,34 @@ import { FaCalendarAlt, FaClock, FaMapMarkerAlt, FaChalkboardTeacher, FaUsers, F
 import { getIsRegisteredForWorkshop } from "../actions";
 import { Metadata } from 'next';
 import { InstagramPost } from "@/components/InstagramPost";
+import { notFound } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
+import { getAppSettings } from "@/lib/settings";
+import { getActiveEdition } from "@/lib/editions";
+import { holdsWorkshopTicket } from "@/lib/registration";
+import { currentEpochSeconds } from "@/lib/path-project";
+
+/**
+ * A workshop is public while the list is published, it belongs to the active
+ * edition and it is still active. Anything else is shown only to the people
+ * already registered for it, read-only.
+ */
+async function isPublished(workshop: Workshop & { editionId?: unknown }): Promise<boolean> {
+	const [settings, edition] = await Promise.all([getAppSettings(), getActiveEdition()]);
+	return Boolean(settings.workshopVisibleToPublic && edition
+		&& String(workshop.editionId ?? '') === edition._id && workshop.status === 'active');
+}
 
 // Generate dynamic metadata for SEO
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
 	const { id } = await params;
 	const workshop = await getWorkshopById(id) as Workshop | null;
 
-	if (!workshop) {
+	if (!workshop || !(await isPublished(workshop))) {
 		return {
 			title: 'Workshop negăsit - MIMESISS 2025',
 			description: 'Workshop-ul căutat nu există.',
+			robots: { index: false, follow: false },
 		};
 	}
 
@@ -87,7 +105,13 @@ export default async function WorkshopPage({ params }: { params: Promise<{ id: s
 	// Serialize the workshop data for client components
 	const wsJSON = JSON.parse(JSON.stringify(workshop));
 
-	const isRegistered = workshop ? await getIsRegisteredForWorkshop(workshop._id?.toString() ?? '') : false;
+	const [isRegistered, published, { userId }] = await Promise.all([
+		getIsRegisteredForWorkshop(workshop._id?.toString() ?? ''),
+		isPublished(workshop),
+		auth(),
+	]);
+	if (!published && !isRegistered) notFound();
+	const holdsTicket = userId ? await holdsWorkshopTicket(userId) : false;
 
 	const workshopDate = workshop.date ? new Date(workshop.date) : undefined;
 	const isConference = workshop.wsType === 'conferinta';
@@ -113,6 +137,9 @@ export default async function WorkshopPage({ params }: { params: Promise<{ id: s
 							<WorkshopRegistrationButton
 								workshop={wsJSON}
 								isRegistered={isRegistered}
+								renderedAt={currentEpochSeconds()}
+								holdsTicket={holdsTicket}
+								readOnly={!published}
 							/>
 						</div>					{/* Status Badge */}
 						<div className="flex justify-center">
