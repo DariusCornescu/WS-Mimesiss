@@ -7,7 +7,7 @@ import AuthShell from './AuthShell'
 import styles from './auth.module.css'
 import type { UserType } from '@/types/models'
 
-export default function CompleteProfileForm(props: { firstName: string; lastName: string; userType: UserType | '' }) {
+export default function CompleteProfileForm(props: { firstName: string; lastName: string; userType: UserType | ''; returnTo?: string | null }) {
   const [firstName, setFirstName] = useState(props.firstName)
   const [lastName, setLastName] = useState(props.lastName)
   const [userType, setUserType] = useState(props.userType)
@@ -26,7 +26,8 @@ export default function CompleteProfileForm(props: { firstName: string; lastName
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Nu am putut salva profilul.')
       await user?.reload()
-      router.replace('/dashboard')
+      // Validated on the server by the page; only same-site paths reach here.
+      router.replace(props.returnTo ?? '/dashboard')
       router.refresh()
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Nu am putut salva profilul. Încearcă din nou.')

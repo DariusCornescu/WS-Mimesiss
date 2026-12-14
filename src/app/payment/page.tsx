@@ -12,15 +12,16 @@ import { describeBucharestTime } from '@/lib/bucharest-time';
 import { missingPurchaseDetails, purchaseProfile } from '@/lib/registration-profile';
 import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder';
 import { getPublicTickets } from '@/app/payment/actions';
+import { loginUrl } from '@/lib/return-to';
 
 export default async function PaymentPage() {
   const clerkUser = await currentUser();
 
   if (!clerkUser) {
-    redirect('/auth/login');
+    redirect(loginUrl('/payment'));
   }
 
-  const user: User = await syncUserWithDatabase(clerkUser);
+  const user: User = await syncUserWithDatabase(clerkUser, { returnTo: '/payment' });
   const appSettings = await getAppSettings();
   const paymentsEnabled = appSettings?.paymentsEnabled ?? true;
   const eventMode = appSettings?.eventMode || 'workshops';
@@ -62,7 +63,7 @@ export default async function PaymentPage() {
           </p>
         </div>
       ) : !purchaseProfile(user) ? (
-        <ProfilePurchaseReminder missing={missingPurchaseDetails(user)} />
+        <ProfilePurchaseReminder missing={missingPurchaseDetails(user)} returnTo="/payment" />
       ) : salesNotOpen && salesStart ? (
         <div role="status" className="rounded-lg border border-accent/30 bg-accent/10 p-5">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">

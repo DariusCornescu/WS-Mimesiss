@@ -10,6 +10,8 @@ import GoogleButton from '@/components/auth/GoogleButton'
 import styles from '@/components/auth/auth.module.css'
 import { authErrorMessage } from '@/lib/auth-errors'
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy'
+import { completeProfileUrl, readReturnTo, withReturnTo } from '@/lib/return-to'
+import { useReturnTo } from '@/hooks/useReturnTo'
 
 export default function SignupPage() {
   const { isLoaded, signUp, setActive } = useSignUp()
@@ -27,9 +29,10 @@ export default function SignupPage() {
   const [code, setCode] = useState('')
   const [notice, setNotice] = useState('')
   const [resendAfter, setResendAfter] = useState(0)
+  const returnTo = useReturnTo()
 
   useEffect(() => {
-    if (user) router.replace('/auth/complete-profile')
+    if (user) router.replace(completeProfileUrl(readReturnTo()))
   }, [user, router])
 
   async function submit(event: React.FormEvent) {
@@ -45,7 +48,7 @@ export default function SignupPage() {
       const result = await signUp.create({ firstName: firstName.trim(), lastName: lastName.trim(), emailAddress: email.trim(), password })
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId })
-        router.replace('/auth/complete-profile')
+        router.replace(completeProfileUrl(readReturnTo()))
         return
       }
       setVerifying(true)
@@ -65,9 +68,9 @@ export default function SignupPage() {
       const result = await signUp.attemptEmailAddressVerification({ code: code.trim() })
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId })
-        router.replace('/auth/complete-profile')
+        router.replace(completeProfileUrl(readReturnTo()))
       } else {
-        router.push('/sign-up')
+        router.push(withReturnTo('/sign-up', readReturnTo()))
       }
     } catch (error) {
       setError(authErrorMessage(error, 'Nu am putut verifica adresa de email. Încearcă din nou.'))
@@ -105,10 +108,10 @@ export default function SignupPage() {
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
     </> : <>
       <h1 className={styles.heading}>Creează-ți contul</h1>
-      <p className={styles.subtitle}>Ai deja cont? <Link href="/auth/login" className={styles.link}>Conectează-te</Link></p>
+      <p className={styles.subtitle}>Ai deja cont? <Link href={withReturnTo('/auth/login', returnTo)} className={styles.link}>Conectează-te</Link></p>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true' && <>
-        <GoogleButton mode="sign-up" disabled={busy} onError={setError} onBusyChange={setGoogleBusy} />
+        <GoogleButton mode="sign-up" returnTo={returnTo ?? null} disabled={busy} onError={setError} onBusyChange={setGoogleBusy} />
         <p className={`${styles.hint} ${styles.googleHint}`}>Îți vei confirma profilul la pasul următor.</p>
         <div className={styles.divider}>sau cu email</div>
       </>}

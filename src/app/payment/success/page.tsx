@@ -10,15 +10,17 @@ import { fulfillPayment } from '@/lib/payment-fulfillment'
 import { getAppSettings } from '@/lib/settings'
 import { stripe } from '@/lib/stripe'
 import { workshopChoiceOpen } from '@/lib/workshop-choice'
+import { loginUrl } from '@/lib/return-to'
 
 type SearchParams = Promise<{ payment_intent?: string | string[] }>
 
 export default async function PaymentSuccessPage({ searchParams }: { searchParams: SearchParams }) {
   const { userId } = await auth()
-  if (!userId) redirect('/auth/login')
-
   const value = (await searchParams).payment_intent
   const paymentIntentId = typeof value === 'string' && /^pi_[a-zA-Z0-9]+$/.test(value) ? value : null
+  // A bank app can return to a browser without the session: keep the payment
+  // reference through sign-in so the confirmation resumes afterwards.
+  if (!userId) redirect(loginUrl(paymentIntentId ? `/payment/success?payment_intent=${paymentIntentId}` : '/payment/success'))
   let state: 'complete' | 'pending' | 'failed' | 'unverified' = 'unverified'
   let workshopTicket = false
   let withAddOn = false
