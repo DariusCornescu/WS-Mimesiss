@@ -29,6 +29,22 @@ interface PaymentsListProps {
   ticketCounts: Record<string, number>
 }
 
+// Stripe-backed payments are refunded in Stripe, never deleted here; the
+// delete route refuses them, so only manual payments offer the button.
+function isManualPayment(payment: PaymentWithUser): boolean {
+  const intent = payment.stripePaymentIntentId
+  const session = payment.stripeSessionId
+  return !(intent && !intent.startsWith('manual_')) && !(session && !session.startsWith('manual_'))
+}
+
+function StripePaymentNote() {
+  return (
+    <span className="text-xs text-muted-foreground" title="Plățile Stripe se rambursează din Stripe și nu pot fi șterse.">
+      Rambursare din Stripe
+    </span>
+  )
+}
+
 // Helper functions
 function formatCurrency(amount: number, currency: string = 'RON'): string {
   return new Intl.NumberFormat('ro-RO', {
@@ -177,7 +193,7 @@ export default function PaymentsList({ payments, ticketCounts }: PaymentsListPro
                   </dl>
 
                   <div className="mt-4 flex justify-end border-t border-border/60 pt-3">
-                    <DeletePaymentButton paymentId={payment._id} userName={userName} />
+                    {isManualPayment(payment) ? <DeletePaymentButton paymentId={payment._id} userName={userName} /> : <StripePaymentNote />}
                   </div>
                 </li>
               )
@@ -218,7 +234,7 @@ export default function PaymentsList({ payments, ticketCounts }: PaymentsListPro
                         </p>
                       </td>
                       <td className="px-5 py-4">
-                        <DeletePaymentButton paymentId={payment._id} userName={userName} />
+                        {isManualPayment(payment) ? <DeletePaymentButton paymentId={payment._id} userName={userName} /> : <StripePaymentNote />}
                       </td>
                     </tr>
                   )
