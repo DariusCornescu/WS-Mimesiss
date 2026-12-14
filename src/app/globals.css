@@ -367,6 +367,16 @@ dialog.sheet[data-starting-style]::backdrop, dialog.sheet[data-ending-style]::ba
   dialog.sheet[data-starting-style], dialog.sheet[data-ending-style] { transform: none; opacity: 0; }
 }
 
+/* Wallet: swipeable pass track without a visible scrollbar, and the
+   full-screen entry view that fades in. */
+[data-wallet-track] { scrollbar-width: none; }
+[data-wallet-track]::-webkit-scrollbar { display: none; }
+dialog.entry-view[open] { animation: entry-view-in 160ms ease-out; }
+@keyframes entry-view-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  dialog.entry-view[open] { animation: none; }
+}
+
 /* Toasts: same transition approach as the sheet. */
 .toast { transition: transform 200ms cubic-bezier(.2, .8, .2, 1), opacity 200ms ease; }
 .toast[data-swiping] { transition: none; }
