@@ -28,9 +28,10 @@ export default async function MyTicketsPage() {
     .lean();
 
   // --- Workshop tickets: still fetched from Payment (single purchase = single ticket) ---
+  // Refunded purchases stay listed so the buyer can see what happened to them.
   const workshopPayments = await Payment.find({
     clerkId: user.clerkId,
-    status: 'completed',
+    status: { $in: ['completed', 'refunded'] },
     $or: [{ ticketCategory: 'workshop' }, { ticketCategory: { $exists: false } }],
   }).sort({ createdAt: -1 }).lean();
 
@@ -40,7 +41,8 @@ export default async function MyTicketsPage() {
   const ticketProducts = await Ticket.find({ _id: { $in: ticketIds } }).lean();
   const ticketMap = new Map(ticketProducts.map((t) => [(t._id as { toString(): string }).toString(), t]));
   const appSettings = await getAppSettings();
-  const choiceOpen = workshopPayments.length > 0 && workshopChoiceOpen(appSettings);
+  const paidWorkshopCount = workshopPayments.filter((p) => p.status === 'completed').length;
+  const choiceOpen = paidWorkshopCount > 0 && workshopChoiceOpen(appSettings);
   // Add-ons follow the tickets they extend (stable sort keeps the date order).
   const isAddOnPayment = (payment: (typeof workshopPayments)[number]) => (ticketMap.get(payment.ticketId || '')?.extraWorkshops ?? 0) > 0 ? 1 : 0;
   workshopPayments.sort((a, b) => isAddOnPayment(a) - isAddOnPayment(b));
@@ -69,7 +71,9 @@ export default async function MyTicketsPage() {
 
       {appSettings.paymentsEnabled && <ProfilePurchaseReminder missing={missingPurchaseDetails(user)} />}
 
-      {issuedTickets.length === 0 && workshopPayments.length === 0 && (
+      {/* Based on what is rendered below: a workshop ticket whose payment is
+          neither completed nor refunded has no card of its own. */}
+      {ballCount === 0 && workshopPayments.length === 0 && (
         <div className="text-center py-16 mimesiss-section-card">
           <FaTicketAlt className="mx-auto h-12 w-12 text-muted-foreground mb-3" />
           <h3 className="text-lg font-medium text-foreground">Nu ai bilete achiziționate</h3>
@@ -153,13 +157,15 @@ export default async function MyTicketsPage() {
       {workshopPayments.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-lg font-semibold text-foreground">Bilete Workshop</h2>
-          <p className="rounded-lg border border-accent/30 bg-accent/5 px-4 py-3 text-sm leading-relaxed text-muted-foreground" role="status">
-            {choiceOpen ? (
-              <>Alegerea workshopurilor este deschisă. <Link href="/congres/workshops" className="font-semibold text-accent underline-offset-4 hover:underline">Alege workshopurile</Link></>
-            ) : (
-              'Vei putea alege workshopurile în curând. Te anunțăm când se deschide alegerea.'
-            )}
-          </p>
+          {paidWorkshopCount > 0 && (
+            <p className="rounded-lg border border-accent/30 bg-accent/5 px-4 py-3 text-sm leading-relaxed text-muted-foreground" role="status">
+              {choiceOpen ? (
+                <>Alegerea workshopurilor este deschisă. <Link href="/congres/workshops" className="font-semibold text-accent underline-offset-4 hover:underline">Alege workshopurile</Link></>
+              ) : (
+                'Vei putea alege workshopurile în curând. Te anunțăm când se deschide alegerea.'
+              )}
+            </p>
+          )}
           <div className="grid gap-4">
             {workshopPayments.map((payment) => {
               const ticketProduct = ticketMap.get(payment.ticketId || '');
@@ -180,11 +186,11 @@ export default async function MyTicketsPage() {
                       </h3>
                       <span className={`text-xs px-2 py-0.5 rounded-full flex items-center gap-1 border ${payment.status === 'completed'
                         ? 'bg-secondary/10 text-secondary border-secondary/20'
-                        : 'bg-accent/10 text-accent border-accent/20'
+                        : 'bg-destructive/10 text-destructive border-destructive/20'
                         }`}>
                         {payment.status === 'completed'
-                          ? <><FaCheck className="h-2.5 w-2.5" /> Plătit</>
-                          : <><FaTimes className="h-2.5 w-2.5" /> {payment.status}</>}
+                          ? <><FaCheck className="h-2.5 w-2.5" aria-hidden="true" /> Plătit</>
+                          : <><FaTimes className="h-2.5 w-2.5" aria-hidden="true" /> Rambursat</>}
                       </span>
                     </div>
                     <p className="text-sm text-muted-foreground mt-1">
@@ -212,6 +218,11 @@ export default async function MyTicketsPage() {
                         day: 'numeric', month: 'long', year: 'numeric',
                       })}
                     </p>
+                    {payment.status === 'refunded' && (
+                      <p className="mt-3 text-xs text-destructive">
+                        Plata a fost rambursată, iar biletul nu mai este valabil la intrare.
+                      </p>
+                    )}
                     {issued.length > 0 ? (
                       <div className="mt-3 flex flex-wrap items-center gap-3">
                         {issued.map((ticket) => {
@@ -236,7 +247,7 @@ export default async function MyTicketsPage() {
                           );
                         })}
                       </div>
-                    ) : (ticketProduct?.extraWorkshops ?? 0) > 0 ? (
+                    ) : payment.status === 'refunded' ? null : (ticketProduct?.extraWorkshops ?? 0) > 0 ? (
                       <p className="mt-3 text-xs text-muted-foreground">
                         Supliment: {ticketProduct?.extraWorkshops === 1 ? 'un workshop' : `${ticketProduct?.extraWorkshops} workshopuri`} în plus față de cele incluse în bilet. Nu are cod QR separat.
                       </p>
