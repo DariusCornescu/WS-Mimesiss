@@ -7,6 +7,7 @@ import {
 	useStripe
 } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { FaSpinner } from 'react-icons/fa';
@@ -24,12 +25,36 @@ interface EmbeddedCheckoutProps {
 	onError?: (error: string) => void;
 }
 
-function CheckoutForm({ buyerName, onSuccess, onError }: { buyerName?: string; onSuccess?: (paymentIntentId: string) => void; onError?: (error: string) => void }) {
+// Server refusals the buyer cannot fix by trying again: show where to look instead.
+const FINAL_CODES = new Set(['already_owned', 'base_ticket_required', 'payment_review']);
+
+/** Reads a JSON body without throwing on HTML or empty error pages. */
+async function readJson(res: Response): Promise<{ error?: unknown; code?: unknown; [key: string]: unknown }> {
+	try {
+		const data = await res.json();
+		return data && typeof data === 'object' ? data : {};
+	} catch {
+		return {};
+	}
+}
+
+const errorText = (data: { error?: unknown }, fallback: string) =>
+	typeof data.error === 'string' && data.error.trim() ? data.error : fallback;
+
+function CheckoutForm({ buyerName, onSuccess, onError, onRestart }: { buyerName?: string; onSuccess?: (paymentIntentId: string) => void; onError?: (error: string) => void; onRestart: () => void }) {
 	const stripe = useStripe();
 	const elements = useElements();
 	const router = useRouter();
 	const [isLoading, setIsLoading] = useState(false);
 	const [message, setMessage] = useState('');
+	// The checkout was cancelled at Stripe (for example after a long pause); it needs a new one.
+	const [expired, setExpired] = useState(false);
+
+	const finish = (paymentIntentId: string) => {
+		// Stay busy until the success page replaces this form, so it cannot be submitted twice.
+		if (onSuccess) onSuccess(paymentIntentId);
+		else router.push(`/payment/success?payment_intent=${encodeURIComponent(paymentIntentId)}`);
+	};
 
 	const handleSubmit = async (event: React.FormEvent) => {
 		event.preventDefault();
@@ -53,7 +78,16 @@ function CheckoutForm({ buyerName, onSuccess, onError }: { buyerName?: string; o
 		});
 
 		if (error) {
-			if (error.type === "card_error" || error.type === "validation_error") {
+			const intent = error.payment_intent;
+			if (intent && (intent.status === 'succeeded' || intent.status === 'processing')) {
+				finish(intent.id);
+				return;
+			}
+			if (intent?.status === 'canceled') {
+				setExpired(true);
+				setMessage('Sesiunea de plată a expirat și a fost anulată. Nu ți-a fost retrasă nicio sumă. Reia plata pentru a continua.');
+				onError?.(error.message || 'Payment intent canceled');
+			} else if (error.type === "card_error" || error.type === "validation_error") {
 				setMessage(error.message || 'A apărut o eroare la procesarea plății');
 				onError?.(error.message || 'A apărut o eroare la procesarea plății');
 			} else {
@@ -61,8 +95,8 @@ function CheckoutForm({ buyerName, onSuccess, onError }: { buyerName?: string; o
 				onError?.(error.message || 'A apărut o eroare neașteptată');
 			}
 		} else if (paymentIntent?.status === 'succeeded' || paymentIntent?.status === 'processing') {
-			onSuccess?.(paymentIntent.id);
-			router.push(`/payment/success?payment_intent=${encodeURIComponent(paymentIntent.id)}`);
+			finish(paymentIntent.id);
+			return;
 		}
 
 		setIsLoading(false);
@@ -103,6 +137,15 @@ function CheckoutForm({ buyerName, onSuccess, onError }: { buyerName?: string; o
 				</div>
 			)}
 
+			{expired ? (
+				<button
+					type="button"
+					onClick={onRestart}
+					className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-accent/50 bg-primary px-4 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+				>
+					Reia plata
+				</button>
+			) : (
 			<button
 				type="submit"
 				disabled={isLoading || !stripe || !elements}
@@ -111,6 +154,7 @@ function CheckoutForm({ buyerName, onSuccess, onError }: { buyerName?: string; o
 				{isLoading && <FaSpinner className="h-4 w-4 animate-spin" aria-hidden="true" />}
 				{isLoading ? 'Se procesează...' : 'Finalizează plata'}
 			</button>
+			)}
 		</form>
 	);
 }
@@ -126,6 +170,8 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
 	const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [pendingPayment, setPendingPayment] = useState(false);
+  const [errorCode, setErrorCode] = useState<string | undefined>();
+  const [paidIntentId, setPaidIntentId] = useState<string | undefined>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -135,16 +181,21 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(addOnTicketId ? { ticketId, quantity, addOnTicketId } : { ticketId, quantity }), signal: controller.signal,
         });
-        const data = await res.json();
+        const data = await readJson(res);
         if (controller.signal.aborted) return;
-        if (!res.ok) {
-          setPendingPayment(data.code === 'payment_pending');
-          throw new Error(data.error || 'Nu am putut inițializa plata.');
+        if (!res.ok || typeof data.clientSecret !== 'string') {
+          const code = typeof data.code === 'string' ? data.code : undefined;
+          setPendingPayment(code === 'payment_pending');
+          setErrorCode(code);
+          setPaidIntentId(code === 'payment_processed' && typeof data.paymentIntentId === 'string' ? data.paymentIntentId : undefined);
+          setError(errorText(data, 'Nu am putut inițializa plata. Încearcă din nou.'));
+          return;
         }
         setClientSecret(data.clientSecret);
         setBuyerName(typeof data.buyerName === 'string' && data.buyerName.trim() ? data.buyerName : undefined);
-      } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Nu am putut inițializa plata.');
+      } catch {
+        // Network failure or abort; never show the browser's own error text.
+        if (!controller.signal.aborted) setError('Nu am putut inițializa plata. Verifică conexiunea și încearcă din nou.');
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -159,15 +210,28 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
     if (pendingPayment) {
       try {
         const res = await fetch('/api/payments/cancel-pending', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Nu am putut anula plata.');
+        if (!res.ok) {
+          setError(errorText(await readJson(res), 'Nu am putut anula plata. Încearcă din nou.'));
+          setLoading(false);
+          return;
+        }
         setPendingPayment(false);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Nu am putut anula plata.');
+      } catch {
+        setError('Nu am putut anula plata. Verifică conexiunea și încearcă din nou.');
         setLoading(false);
         return;
       }
     }
+    setErrorCode(undefined);
+    setPaidIntentId(undefined);
+    setRetry(value => value + 1);
+  }
+
+  // Starts a new checkout after the current one was cancelled at Stripe.
+  function restartPayment() {
+    setClientSecret('');
+    setError('');
+    setLoading(true);
     setRetry(value => value + 1);
   }
 
@@ -186,6 +250,21 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
 				<div role="alert" aria-live="assertive" className="mb-5 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-foreground">
 					{error}
 				</div>
+				{paidIntentId ? (
+					<Link
+						href={`/payment/success?payment_intent=${encodeURIComponent(paidIntentId)}`}
+						className="flex min-h-12 w-full items-center justify-center rounded-lg border border-accent/50 bg-primary px-4 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+					>
+						Vezi starea plății
+					</Link>
+				) : errorCode && FINAL_CODES.has(errorCode) ? (
+					<Link
+						href="/dashboard/tickets"
+						className="flex min-h-12 w-full items-center justify-center rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+					>
+						Vezi biletele mele
+					</Link>
+				) : (
 				<button
 					type="button"
 					onClick={retryPayment}
@@ -193,6 +272,7 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
 				>
 					{pendingPayment ? 'Anulează plata anterioară și continuă' : 'Încearcă din nou'}
 				</button>
+				)}
 			</div>
 		);
 	}
@@ -245,7 +325,7 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, onSuccess, onE
 			{clientSecret && (
 				<>
 					<Elements options={options} stripe={stripePromise}>
-						<CheckoutForm buyerName={buyerName} onSuccess={onSuccess} onError={onError} />
+						<CheckoutForm buyerName={buyerName} onSuccess={onSuccess} onError={onError} onRestart={restartPayment} />
 					</Elements>
 				</>
 			)}
