@@ -24,7 +24,12 @@ const accountLinks = [
   { href: '/dashboard', label: 'Contul meu' },
 ]
 
-const linkClass = 'text-sm leading-6 text-[hsl(var(--brand-ivory))] transition-colors hover:text-[hsl(var(--brand-sand))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[hsl(var(--brand-sand))]'
+const legalLinks = [
+  { href: '/termeni-si-conditii', label: 'Termeni și condiții' },
+  { href: '/politica-de-confidentialitate', label: 'Politica de confidențialitate' },
+]
+
+const linkClass ='text-sm leading-6 text-[hsl(var(--brand-ivory))] transition-colors hover:text-[hsl(var(--brand-sand))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[hsl(var(--brand-sand))]'
 
 export default function Footer() {
   return (
@@ -64,6 +69,9 @@ export default function Footer() {
       <div className="border-t border-[hsl(var(--brand-sand)/.18)]">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-6 py-6 text-xs leading-6 text-[hsl(var(--brand-ivory)/.7)] sm:flex-row sm:items-center sm:justify-between lg:px-8">
           <p>&copy; {new Date().getFullYear()} Asociația Studenților în Medicină Militară.</p>
+          <nav aria-label="Footer — Informații legale" className="flex flex-wrap gap-x-6">
+            {legalLinks.map(link => <Link key={link.href} href={link.href} className={linkClass}>{link.label}</Link>)}
+          </nav>
         </div>
       </div>
     </footer>
