@@ -602,6 +602,16 @@ test('a refund keeps seats while another ticket stands, and never undoes confirm
   assert.equal(await seats(workshops[0]), 1)
   assert.equal(await seats(workshops[1]), 0)
 })
+test('a ticket bought for an archived edition does not open the current one', async () => {
+  const { workshops, register } = await editionWorkshops(1)
+  const ticket = await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true })
+  const old = await workshopPayment(ticket, 'pi_old')
+  await models.Payment.collection.updateOne({ _id: old._id }, { $set: { createdAt: new Date('2025-10-01T00:00:00Z') } })
+  await models.Edition.create({ projectId: new mongoose.Types.ObjectId(), year: 2025, title: 'Ediția trecută', status: 'archived', endDate: new Date('2025-11-16T23:59:59Z') })
+  assert.equal((await register(workshops[0])).code, 'ticket_required')
+  await workshopPayment(ticket, 'pi_new')
+  assert.equal((await register(workshops[0])).ok, true)
+})
 test('a refunded add-on drops only the newest place above the limit', async () => {
   const { workshops, register } = await editionWorkshops(3)
   const base = await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true })

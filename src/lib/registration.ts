@@ -40,7 +40,8 @@ export interface WorkshopEntitlement {
 /**
  * What each participant's purchases entitle them to. A purchase stands while
  * its payment is completed and not all of its issued tickets are cancelled;
- * manual payments have no issued tickets and count as they are. Add-ons
+ * manual payments have no issued tickets and count as they are. Only
+ * purchases made after the latest archived edition ended count. Add-ons
  * extend a workshop ticket, so their places count only next to one.
  * Registration, the sale of add-ons and ticket validation all read this.
  */
@@ -51,7 +52,15 @@ export async function workshopEntitlements(userIds: string[], session: Session =
     .session(session).select('_id workshopAccess extraWorkshops').lean()
   if (products.length === 0) return result
   const productById = new Map(products.map(product => [String(product._id), product]))
-  const payments = await Payment.find({ clerkId: { $in: userIds }, status: 'completed', ticketId: { $in: [...productById.keys()] } })
+  // Tickets carry no edition, so a purchase made before the latest archived
+  // edition ended belongs to that edition (or an earlier one) and no longer
+  // opens workshops or adds places.
+  const lastEnded = await Edition.findOne({ status: 'archived', endDate: { $ne: null } }).sort({ endDate: -1 })
+    .session(session).select('endDate').lean() as { endDate?: Date } | null
+  const payments = await Payment.find({
+    clerkId: { $in: userIds }, status: 'completed', ticketId: { $in: [...productById.keys()] },
+    ...(lastEnded?.endDate ? { createdAt: { $gt: lastEnded.endDate } } : {}),
+  })
     .session(session).select('_id clerkId ticketId quantity').lean()
   if (payments.length === 0) return result
   const issued = await IssuedTicket.find({ paymentId: { $in: payments.map(payment => String(payment._id)) } })
