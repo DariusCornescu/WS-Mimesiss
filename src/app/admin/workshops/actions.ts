@@ -1,7 +1,6 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { headers } from 'next/headers'
 import { Workshop, Registration, User } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { requireRole, requireRoleAction } from '@/lib/auth'
@@ -9,6 +8,11 @@ import type { User as UserType, Workshop as WorkshopType } from '@/types/models'
 import { registerUserForWorkshop } from '@/lib/registration'
 import { getActiveEdition } from '@/lib/editions'
 import { parseWith, workshopInput } from '@/lib/validation'
+import { escapeCsvCell } from '@/lib/csv'
+
+// Public site address for report links; the same origin as the root layout's
+// metadataBase, never taken from the request's Host header.
+const SITE_URL = 'https://asmm.ro'
 
 export type WorkshopFormResult = { success: true; workshopId: string } | { success: false; error: string }
 
@@ -157,12 +161,6 @@ export async function generateWorkshopsReport(): Promise<string> {
   await connectDB()
 
   try {
-    // Get the current host from headers
-    const headersList = await headers()
-    const host = headersList.get('host') || 'asmm.ro'
-    const protocol = host.includes('localhost') ? 'http' : 'https'
-    const baseUrl = `${protocol}://${host}`
-
     // Fetch all workshops with their registrations
     const workshopsData = await Workshop.find({}).sort({ date: 1 }).lean() as unknown as WorkshopType[]
 
@@ -204,9 +202,10 @@ export async function generateWorkshopsReport(): Promise<string> {
         }
       ])
 
-      const workshopName = `"${(workshop.title || '').replace(/"/g, '""')}"` // Escape quotes
-      const workshopType = `"${(workshop.wsType || '').replace(/"/g, '""')}"` // Escape quotes
-      const workshopLink = `"${baseUrl}/workshops/${workshop._id}"`
+      // Cells are quoted and formula-neutralised: names come from participants.
+      const workshopName = escapeCsvCell(workshop.title)
+      const workshopType = escapeCsvCell(workshop.wsType)
+      const workshopLink = escapeCsvCell(`${SITE_URL}/congres/workshops/${workshopId}`)
 
       if (registrationsWithUsers.length === 0) {
         // Workshop with no registrations
@@ -214,9 +213,9 @@ export async function generateWorkshopsReport(): Promise<string> {
       } else {
         // Add a row for each registered user
         for (const reg of registrationsWithUsers) {
-          const firstName = `"${(reg.user?.firstName || '').replace(/"/g, '""')}"`
-          const lastName = `"${(reg.user?.lastName || '').replace(/"/g, '""')}"`
-          const email = `"${(reg.user?.email || '').replace(/"/g, '""')}"`
+          const firstName = escapeCsvCell(reg.user?.firstName)
+          const lastName = escapeCsvCell(reg.user?.lastName)
+          const email = escapeCsvCell(reg.user?.email)
           
           csvRows.push(`${workshopName},${workshopType},${workshopLink},${firstName},${lastName},${email}`)
         }
