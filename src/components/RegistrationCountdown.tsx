@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { FaClock } from 'react-icons/fa';
+import { useNow } from '@/components/ui/Countdown';
 
 interface RegistrationCountdownProps {
   startTime?: string | null; // ISO string - when registrations open
   deadline?: string | null; // ISO string - when registrations close
+  /** Server time in epoch seconds, used until the browser clock is known. */
+  renderedAt: number;
 }
 
 interface TimeLeft {
@@ -17,67 +19,30 @@ interface TimeLeft {
 
 type CountdownPhase = 'before-start' | 'open' | 'closed';
 
-export default function RegistrationCountdown({ startTime, deadline }: RegistrationCountdownProps) {
-  const [timeLeft, setTimeLeft] = useState<TimeLeft | null>(null);
-  const [phase, setPhase] = useState<CountdownPhase>('closed');
+function split(differenceMs: number): TimeLeft {
+  return {
+    days: Math.floor(differenceMs / (1000 * 60 * 60 * 24)),
+    hours: Math.floor((differenceMs / (1000 * 60 * 60)) % 24),
+    minutes: Math.floor((differenceMs / 1000 / 60) % 60),
+    seconds: Math.floor((differenceMs / 1000) % 60),
+  };
+}
 
-  useEffect(() => {
-    const calculateTimeLeft = (): { timeLeft: TimeLeft | null; phase: CountdownPhase } => {
-      const now = Date.now();
-      const startTimestamp = startTime ? new Date(startTime).getTime() : null;
-      const deadlineTimestamp = deadline ? new Date(deadline).getTime() : null;
+export function countdownState(nowMs: number, startTime?: string | null, deadline?: string | null): { timeLeft: TimeLeft | null; phase: CountdownPhase } {
+  const startTimestamp = startTime ? new Date(startTime).getTime() : null;
+  const deadlineTimestamp = deadline ? new Date(deadline).getTime() : null;
+  if (startTimestamp && nowMs < startTimestamp) return { phase: 'before-start', timeLeft: split(startTimestamp - nowMs) };
+  if (deadlineTimestamp && nowMs > deadlineTimestamp) return { phase: 'closed', timeLeft: null };
+  if (deadlineTimestamp && nowMs < deadlineTimestamp) return { phase: 'open', timeLeft: split(deadlineTimestamp - nowMs) };
+  // No times set or registration is open indefinitely
+  return { phase: 'open', timeLeft: null };
+}
 
-      // Before registration starts
-      if (startTimestamp && now < startTimestamp) {
-        const difference = startTimestamp - now;
-        return {
-          phase: 'before-start',
-          timeLeft: {
-            days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-            hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-            minutes: Math.floor((difference / 1000 / 60) % 60),
-            seconds: Math.floor((difference / 1000) % 60),
-          }
-        };
-      }
-
-      // After deadline has passed
-      if (deadlineTimestamp && now > deadlineTimestamp) {
-        return { phase: 'closed', timeLeft: null };
-      }
-
-      // Registration is open - show countdown to deadline
-      if (deadlineTimestamp && now < deadlineTimestamp) {
-        const difference = deadlineTimestamp - now;
-        return {
-          phase: 'open',
-          timeLeft: {
-            days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-            hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-            minutes: Math.floor((difference / 1000 / 60) % 60),
-            seconds: Math.floor((difference / 1000) % 60),
-          }
-        };
-      }
-
-      // No times set or registration is open indefinitely
-      return { phase: 'open', timeLeft: null };
-    };
-
-    // Initial calculation
-    const initial = calculateTimeLeft();
-    setTimeLeft(initial.timeLeft);
-    setPhase(initial.phase);
-
-    // Update every second
-    const timer = setInterval(() => {
-      const result = calculateTimeLeft();
-      setTimeLeft(result.timeLeft);
-      setPhase(result.phase);
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [startTime, deadline]);
+export default function RegistrationCountdown({ startTime, deadline, renderedAt }: RegistrationCountdownProps) {
+  // The server time stands in until hydration, so the first paint already
+  // shows the right phase instead of a placeholder 'closed' banner.
+  const now = (useNow() ?? renderedAt) * 1000;
+  const { timeLeft, phase } = countdownState(now, startTime, deadline);
 
   // Registration hasn't started yet
   if (phase === 'before-start' && timeLeft) {
@@ -127,10 +92,6 @@ export default function RegistrationCountdown({ startTime, deadline }: Registrat
             </div>
           </div>
         </div>
-        
-        <p className="text-muted-foreground text-center mt-4 text-sm">
-          Conferințele rămân deschise pentru înregistrare în orice moment.
-        </p>
       </div>
     );
   }

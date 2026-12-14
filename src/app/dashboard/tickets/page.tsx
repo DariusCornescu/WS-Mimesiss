@@ -11,6 +11,7 @@ import Link from 'next/link';
 import TicketQRPopover from '@/components/TicketQRPopover';
 import PageIntro from '@/components/ui/PageIntro';
 import { getAppSettings } from '@/lib/settings';
+import { getActiveEdition } from '@/lib/editions';
 import { workshopChoiceOpen } from '@/lib/workshop-choice';
 import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder';
 import { missingPurchaseDetails } from '@/lib/registration-profile';
@@ -42,9 +43,9 @@ export default async function MyTicketsPage() {
   const ticketIds = [...new Set(workshopPayments.map((p) => p.ticketId).filter((id): id is string => !!id && isValidObjectId(id)))];
   const ticketProducts = await Ticket.find({ _id: { $in: ticketIds } }).lean();
   const ticketMap = new Map(ticketProducts.map((t) => [(t._id as { toString(): string }).toString(), t]));
-  const appSettings = await getAppSettings();
+  const [appSettings, activeEdition] = await Promise.all([getAppSettings(), getActiveEdition()]);
   const paidWorkshopCount = workshopPayments.filter((p) => p.status === 'completed').length;
-  const choiceOpen = paidWorkshopCount > 0 && workshopChoiceOpen(appSettings);
+  const choiceOpen = paidWorkshopCount > 0 && workshopChoiceOpen(appSettings, Boolean(activeEdition));
   // Add-ons follow the tickets they extend (stable sort keeps the date order).
   const isAddOnPayment = (payment: (typeof workshopPayments)[number]) => (ticketMap.get(payment.ticketId || '')?.extraWorkshops ?? 0) > 0 ? 1 : 0;
   workshopPayments.sort((a, b) => isAddOnPayment(a) - isAddOnPayment(b));

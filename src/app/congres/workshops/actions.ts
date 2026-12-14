@@ -4,25 +4,26 @@ import { currentUser } from '@clerk/nextjs/server'
 import { syncUserWithDatabase } from '@/lib/auth'
 import { limitRequests, RequestError } from '@/lib/request-security'
 import { revalidatePath } from 'next/cache'
-import mongoose from 'mongoose'
-import { Workshop, Registration, User } from '@/models'
+import { Workshop, Registration } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { getUncachedAppSettings } from '@/lib/settings'
 import type { Workshop as WorkshopType, Registrations } from '@/types/models'
-import { registerUserForWorkshop } from '@/lib/registration'
+import { cancelUserRegistration, registerUserForWorkshop } from '@/lib/registration'
 import { getActiveEdition } from '@/lib/editions'
 import { parseWith, registrationInput } from '@/lib/validation'
 
 type ActionResult = {
   success: boolean
   error?: string
+  /** Lets the button show a purchase link instead of only a toast. */
+  code?: 'ticket_required' | 'user_limit'
 }
 
 export async function registerForWorkshop(formData: FormData): Promise<ActionResult> {
   const clerkUser = await currentUser()
 
   if (!clerkUser) {
-    return { success: false, error: 'Authentication required' }
+    return { success: false, error: 'Autentifică-te pentru a continua.' }
   }
 
   await syncUserWithDatabase(clerkUser)
@@ -45,11 +46,15 @@ export async function registerForWorkshop(formData: FormData): Promise<ActionRes
     const appSettings = await getUncachedAppSettings()
 
     if (!appSettings.globalRegistrationEnabled) {
-      return { success: false, error: 'Inregistrarile sunt inchise in acest moment' }
+      return { success: false, error: 'Înregistrările sunt închise în acest moment.' }
     }
 
+    const activeEdition = await getActiveEdition()
+
     if (action === 'register') {
-      const activeEdition = await getActiveEdition()
+      if (!appSettings.workshopVisibleToPublic) {
+        return { success: false, error: 'Atelierele nu sunt publicate momentan.' }
+      }
 
       const result = await registerUserForWorkshop({
         userId: clerkUser.id,
@@ -63,26 +68,27 @@ export async function registerForWorkshop(formData: FormData): Promise<ActionRes
       })
 
       if (!result.ok) {
-        return { success: false, error: result.message }
+        const code = result.code === 'ticket_required' || result.code === 'user_limit' ? result.code : undefined
+        return { success: false, error: result.message, code }
       }
     } else if (action === 'cancel') {
       if (!appSettings.allowCancelRegistration) {
-        return { success: false, error: 'Registration cancellation is not allowed' }
+        return { success: false, error: 'Anularea înscrierilor nu este permisă.' }
       }
 
-      const removed = await mongoose.connection.transaction(async session => {
-        await User.updateOne({ clerkId: clerkUser.id }, { $inc: { registrationRevision: 1 } }, { session })
-        const deleted = await Registration.findOneAndDelete({ userId: clerkUser.id, workshopId }, { session })
-        if (!deleted) return false
-        await Workshop.updateOne({ _id: workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
-        return true
+      const result = await cancelUserRegistration({
+        userId: clerkUser.id,
+        workshopId,
+        activeEditionId: activeEdition?._id ?? null,
+        registrationDeadline: appSettings.registrationDeadline ? new Date(appSettings.registrationDeadline) : null,
       })
-      if (!removed) return { success: false, error: 'Nu există o înscriere de anulat.' }
+      if (!result.ok) return { success: false, error: result.message }
     }
 
     // Only revalidate on success
     revalidatePath('/congres/workshops')
     revalidatePath('/dashboard')
+    revalidatePath('/dashboard/registrations')
 
     return { success: true }
 
@@ -97,7 +103,7 @@ export async function registerForWorkshop(formData: FormData): Promise<ActionRes
 }
 
 interface registrationsWithWorkshops extends Registrations {
-  workshop: WorkshopType;
+  workshop: WorkshopType & { editionId?: string | null };
   attendance: {
     confirmed: boolean;
     confirmedAt?: Date | string;
@@ -160,6 +166,7 @@ export async function getMyRegistrations(): Promise<registrationsWithWorkshops[]
           'workshop.status': 1,
           'workshop.wsType': 1,
           'workshop.url': 1,
+          'workshop.editionId': { $toString: '$workshop.editionId' },
           'workshop.createdAt': 1,
           'workshop.updatedAt': 1,
           attendance: {
@@ -212,33 +219,39 @@ export async function getIsRegisteredForWorkshop( workshopId: string): Promise<b
   }
 }
 
+/** The viewer's registrations among `workshopIds`, in one auth lookup and one query. */
+export async function getMyRegisteredWorkshopIds(workshopIds: string[]): Promise<Set<string>> {
+  const clerkUser = await currentUser()
+  if (!clerkUser || workshopIds.length === 0) return new Set()
+  await connectDB()
+  const registrations = await Registration.find({ userId: clerkUser.id, workshopId: { $in: workshopIds } })
+    .select('workshopId').lean<{ workshopId: string }[]>()
+  return new Set(registrations.map(registration => registration.workshopId))
+}
+
+/** Throws on a database error so the route shows an error state, not an empty list. */
 export async function getAllWorkshops(): Promise<WorkshopType[]> {
   await connectDB()
 
-  try {
-    const activeEdition = await getActiveEdition()
+  const activeEdition = await getActiveEdition()
 
-    // No active edition = between editions: the public listing is empty
-    // by design (WorkshopList renders its empty state).
-    if (!activeEdition) {
-      return []
-    }
-
-    // Use lean() for better performance and select only needed fields
-    const workshops = await Workshop
-      .find({ status: 'active', editionId: activeEdition._id })
-      .select('title description date time location maxParticipants currentParticipants instructor status wsType url createdAt updatedAt')
-      .sort({ date: 1 })
-      .lean()
-      
-    // Convert MongoDB _id to string
-    return workshops.map(w => ({
-      ...w,
-      _id: w._id?.toString(),
-      id: w._id?.toString(),
-    })) as unknown as WorkshopType[]
-  } catch (error) {
-    console.error('Error fetching workshops:', error)
+  // No active edition = between editions: the public listing is empty
+  // by design (WorkshopList renders its empty state).
+  if (!activeEdition) {
     return []
   }
+
+  // Use lean() for better performance and select only needed fields
+  const workshops = await Workshop
+    .find({ status: 'active', editionId: activeEdition._id })
+    .select('title description date time location maxParticipants currentParticipants instructor status wsType url createdAt updatedAt')
+    .sort({ date: 1 })
+    .lean()
+    
+  // Convert MongoDB _id to string
+  return workshops.map(w => ({
+    ...w,
+    _id: w._id?.toString(),
+    id: w._id?.toString(),
+  })) as unknown as WorkshopType[]
 }
