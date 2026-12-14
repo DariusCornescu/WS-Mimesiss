@@ -118,7 +118,7 @@ export async function releaseUnentitledRegistrations(userId: string, session: mo
   if (!edition) return []
   const registrations = await Registration.find({ userId }).session(session)
     .select('_id workshopId attendance createdAt').sort({ createdAt: -1, _id: -1 })
-    .lean() as { _id: Types.ObjectId; workshopId: string; attendance?: { confirmed?: boolean } }[]
+    .lean<{ _id: Types.ObjectId; workshopId: string; attendance?: { confirmed?: boolean } }[]>()
   const ids = registrations.map(reg => reg.workshopId).filter(id => Types.ObjectId.isValid(id))
   if (ids.length === 0) return []
   const current = await Workshop.find({ _id: { $in: ids }, wsType: 'workshop', status: 'active', editionId: edition._id })
@@ -144,6 +144,52 @@ export async function releaseUnentitledRegistrations(userId: string, session: mo
     await Workshop.updateOne({ _id: reg.workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
   }
   return released.map(reg => reg.workshopId)
+}
+
+export type CancelResult =
+  | { ok: true }
+  | { ok: false; code: 'not_found' | 'not_open' | 'attended' | 'unknown'; message: string }
+
+/**
+ * Public cancellation, held to the same window as registration: the workshop
+ * must be active and in the active edition, a workshop's deadline must not
+ * have passed, and confirmed attendance cannot be undone.
+ */
+export async function cancelUserRegistration(opts: {
+  userId: string
+  workshopId: string
+  /** null = no active edition, so nothing can be cancelled. */
+  activeEditionId: string | null
+  registrationDeadline?: Date | null
+}): Promise<CancelResult> {
+  const { userId, workshopId, activeEditionId, registrationDeadline } = opts
+  await connectDB()
+  if (!Types.ObjectId.isValid(workshopId)) return { ok: false, code: 'not_found', message: 'Nu există o înscriere de anulat.' }
+  try {
+    return await mongoose.connection.transaction(async session => {
+      await User.updateOne({ clerkId: userId }, { $inc: { registrationRevision: 1 } }, { session })
+      const registration = await Registration.findOne({ userId, workshopId }).session(session)
+        .select('_id attendance').lean() as { _id: Types.ObjectId; attendance?: { confirmed?: boolean } } | null
+      if (!registration) return { ok: false, code: 'not_found', message: 'Nu există o înscriere de anulat.' } as CancelResult
+      if (registration.attendance?.confirmed) {
+        return { ok: false, code: 'attended', message: 'Prezența ta a fost deja confirmată, așa că înscrierea nu mai poate fi anulată.' } as CancelResult
+      }
+      const workshop = await Workshop.findById(workshopId).session(session)
+        .select('wsType status editionId').lean() as Pick<WorkshopGate, 'wsType' | 'status' | 'editionId'> | null
+      if (!workshop || workshop.status !== 'active' || activeEditionId === null || String(workshop.editionId ?? '') !== activeEditionId) {
+        return { ok: false, code: 'not_open', message: 'Înscrierea la această activitate nu mai poate fi anulată.' } as CancelResult
+      }
+      if (workshop.wsType === 'workshop' && registrationDeadline && registrationDeadline < new Date()) {
+        return { ok: false, code: 'not_open', message: 'Termenul limită a trecut, așa că înscrierea nu mai poate fi anulată.' } as CancelResult
+      }
+      await Registration.deleteOne({ _id: registration._id }, { session })
+      await Workshop.updateOne({ _id: workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
+      return { ok: true } as CancelResult
+    })
+  } catch {
+    console.error('Cancellation transaction failed')
+    return { ok: false, code: 'unknown', message: 'A apărut o eroare. Te rugăm încearcă din nou.' }
+  }
 }
 
 /** Serialize each user's registrations and commit seat/count changes together. */
