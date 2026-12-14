@@ -22,7 +22,7 @@ describe('TicketStatusToggle', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(respond('used', 1))
     render(<TicketStatusToggle ticketId={ticketId} initialStatus="active" canReactivate large />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Marchează folosit/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Confirmă intrarea/ }))
     expect(await screen.findByRole('status')).toHaveTextContent('Intrare confirmată')
 
     const main = screen.getByRole('button', { name: /Folosit/ })
@@ -55,7 +55,17 @@ describe('TicketStatusToggle', () => {
   it('shows a conflict as a clear error', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'Biletul nu este activ sau a fost deja folosit (validat la 10:05).' }), { status: 409 }))
     render(<TicketStatusToggle ticketId={ticketId} initialStatus="active" large />)
-    fireEvent.click(screen.getByRole('button', { name: /Marchează folosit/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Confirmă intrarea/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('validat la 10:05')
+  })
+
+  it('counts entries down on a meter for a ticket with several entries', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(respond('active', 2, 3))
+    render(<TicketStatusToggle ticketId={ticketId} initialStatus="active" allowed={3} initialUsed={1} large />)
+    expect(screen.getByRole('meter', { name: 'Intrări rămase' })).toHaveAttribute('aria-valuenow', '2')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmă intrarea' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Mai rămân 1 din 3')
+    expect(screen.getByRole('meter', { name: 'Intrări rămase' })).toHaveAttribute('aria-valuetext', '1 intrare rămasă din 3')
   })
 })

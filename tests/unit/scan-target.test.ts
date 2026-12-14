@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { cameraErrorMessage, scanTarget } from '@/lib/scan-target'
+import { cameraErrorMessage, parseScan, scanTarget } from '@/lib/scan-target'
+
+describe('parseScan', () => {
+  it('tells tickets and personal codes apart', () => {
+    expect(parseScan('https://asmm.ro/ticket/64b7f0c2a1b2c3d4e5f60718?x=1')).toEqual({ kind: 'ticket', id: '64b7f0c2a1b2c3d4e5f60718' })
+    expect(parseScan('https://asmm.ro/qr/user_2abc')).toEqual({ kind: 'person', id: 'user_2abc' })
+    expect(parseScan('https://asmm.ro/ticket/nope')).toBeNull()
+  })
+})
 
 describe('scanTarget', () => {
   it('opens the ticket page for an issued ticket code', () => {

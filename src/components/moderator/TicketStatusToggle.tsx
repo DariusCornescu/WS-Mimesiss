@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { FaCheck, FaUndo } from 'react-icons/fa'
+import EntriesMeter from './EntriesMeter'
 
 interface TicketStatusToggleProps {
   ticketId: string
@@ -101,54 +102,52 @@ export default function TicketStatusToggle({ ticketId, initialStatus, allowed: i
     if (window.confirm(question)) send('active')
   }
 
-  const size = large ? 'w-full px-4 py-3 text-sm' : 'px-3 py-1.5 text-xs'
-  const base = 'inline-flex items-center justify-center gap-2 font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+  const label = full ? (multiple ? 'Toate intrările folosite' : 'Folosit') : cancelled ? 'Anulat' : 'Confirmă intrarea'
+  // Used and cancelled are states, not actions: the disabled button keeps
+  // its colour so it reads as a status rather than a greyed-out control.
+  const tone = full
+    ? 'border border-warning/40 bg-warning/10 text-warning disabled:opacity-100'
+    : cancelled
+    ? 'border border-destructive/40 bg-destructive/10 text-destructive disabled:opacity-100'
+    : null
+  const mainClass = large
+    ? `${tone ? `btn ${tone}` : 'btn-primary text-lg'} h-14 w-full`
+    : `btn min-h-11 px-3 text-sm ${tone ?? 'border border-border bg-muted text-foreground hover:border-success/60 hover:text-success'}`
 
   return (
-    <div>
+    <div className={large ? 'space-y-3' : 'flex flex-wrap items-center gap-2'}>
       {result && (
         <p
           role={result.type === 'error' ? 'alert' : 'status'}
-          className={`${large ? 'mb-3 px-4 py-3 text-base' : 'mb-1.5 px-2 py-1 text-xs'} rounded-md border font-semibold ${
+          className={`${large ? 'px-4 py-3 text-base' : 'w-full px-2 py-1 text-xs'} rounded-lg border font-semibold ${
             result.type === 'success'
-              ? 'border-accent/50 bg-accent/15 text-accent'
-              : 'border-destructive/50 bg-destructive/15 text-destructive'
+              ? 'border-success/40 bg-success/10 text-success'
+              : 'border-destructive/40 bg-destructive/10 text-destructive'
           }`}
         >
           {result.message}
         </p>
       )}
-      {multiple && !cancelled && (
-        <p className={`text-muted-foreground ${large ? 'mb-3 text-sm' : 'mb-1.5 text-xs'}`} aria-live="polite">
-          Intrări rămase: <strong className={remaining > 0 ? 'text-accent' : 'text-foreground'}>{remaining}</strong> din {allowed}
-        </p>
-      )}
+      {multiple && !cancelled && (large
+        ? <EntriesMeter remaining={remaining} allowed={allowed} />
+        : (
+          <p className="w-full text-xs text-muted-foreground" aria-live="polite">
+            Intrări rămase: <strong className={remaining > 0 ? 'text-success' : 'text-warning'}>{remaining}</strong> din {allowed}
+          </p>
+        ))}
       <button
         type="button"
         onClick={() => send('used')}
         disabled={isPending || cancelled || full}
         aria-busy={isPending}
-        className={`${base} ${size} ${
-          full
-            ? 'bg-secondary/10 text-secondary border border-secondary/30'
-            : cancelled
-            ? 'bg-destructive/10 text-destructive border border-destructive/30'
-            : 'bg-muted text-muted-foreground border border-border hover:bg-accent/10 hover:text-accent'
-        }`}
+        className={mainClass}
       >
         {isPending ? (
-          <span className="h-3 w-3 animate-spin rounded-full border border-current border-r-transparent" aria-hidden="true" />
-        ) : full ? (
-          <>
-            <FaCheck className="h-3 w-3" aria-hidden="true" />
-            {multiple ? 'Toate intrările folosite' : 'Folosit'}
-          </>
-        ) : cancelled ? (
-          'Anulat'
+          <span className="h-4 w-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" aria-hidden="true" />
         ) : (
           <>
-            <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
-            {multiple ? 'Confirmă intrarea' : 'Marchează folosit'}
+            {full && <FaCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+            {label}
           </>
         )}
       </button>
@@ -157,13 +156,13 @@ export default function TicketStatusToggle({ ticketId, initialStatus, allowed: i
           type="button"
           onClick={undo}
           disabled={isPending}
-          className={`${base} ${large ? 'mt-2 w-full px-4 py-2 text-xs' : 'ml-2 px-2 py-1.5 text-xs'} border border-border text-muted-foreground hover:text-foreground`}
+          className={`btn-ghost min-h-11 text-sm font-medium text-muted-foreground ${large ? 'w-full' : 'px-3'}`}
         >
-          <FaUndo className="h-2.5 w-2.5" aria-hidden="true" />
+          <FaUndo className="h-3 w-3" aria-hidden="true" />
           {multiple ? 'Anulează ultima intrare' : 'Anulează validarea'}
         </button>
       )}
-      {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="w-full text-sm text-destructive">{error}</p>}
     </div>
   )
 }
