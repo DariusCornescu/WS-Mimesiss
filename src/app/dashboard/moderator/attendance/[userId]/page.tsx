@@ -1,10 +1,14 @@
 
-import { FaUser, FaCalendarCheck } from 'react-icons/fa';
+import Link from 'next/link';
+import { FaUser, FaCalendarCheck, FaQrcode } from 'react-icons/fa';
 import { getUser } from '@/app/dashboard/profile/actions';
 import connectDB from '@/lib/mongodb';
 import { Registration, Workshop } from '@/models';
 import AttendanceToggle from '@/components/AttendanceToggle';
 import { requireRoleOrRedirect } from '@/lib/auth';
+import { getActiveEdition } from '@/lib/editions';
+import { orderForAttendance } from '@/lib/attendance-order';
+import { currentEpochSeconds } from '@/lib/path-project';
 
 export default async function AttendancePage({ params }: { params: Promise<{ userId: string }> }) {
 	const { userId } = await params;
@@ -33,23 +37,33 @@ export default async function AttendancePage({ params }: { params: Promise<{ use
 	// Get all workshop IDs from registrations
 	const workshopIds = registrations.map((reg) => reg.workshopId);
 
-	// Fetch all workshops at once
-	const workshops = await Workshop.find({ _id: { $in: workshopIds } }).lean();
+	// Only what can be attended now: active workshops of the current edition.
+	const activeEdition = await getActiveEdition();
+	const workshops = await Workshop.find({
+		_id: { $in: workshopIds },
+		status: 'active',
+		...(activeEdition ? { editionId: activeEdition._id } : {}),
+	}).lean();
 
 	// Create a workshop lookup map
 	const workshopMap = Object.fromEntries(
 		workshops.map(workshop => [String(workshop._id), workshop])
 	);
 
-	// Combine registrations with workshops
-	const registrationsWithWorkshops = registrations
-		.filter((reg) => workshopMap[reg.workshopId])
-		.map((reg) => ({
-			...reg,
-			_id: String(reg._id),
-			workshop: workshopMap[reg.workshopId],
-			attendance: reg.attendance || { confirmed: false }
-		}));
+	// Combine registrations with workshops, today's (and the one running now) first
+	const ordered = orderForAttendance(
+		registrations
+			.filter((reg) => workshopMap[reg.workshopId])
+			.map((reg) => ({
+				...reg,
+				_id: String(reg._id),
+				workshop: workshopMap[reg.workshopId],
+				date: workshopMap[reg.workshopId].date,
+				time: workshopMap[reg.workshopId].time,
+				attendance: reg.attendance || { confirmed: false }
+			})),
+		new Date(currentEpochSeconds() * 1000),
+	);
 
 	return (
 		<div className="container mx-auto py-8">
@@ -87,19 +101,24 @@ export default async function AttendancePage({ params }: { params: Promise<{ use
 						Înnregistrări Workshop-uri
 					</h2>
 
-					{registrationsWithWorkshops.length === 0 ? (
+					{ordered.length === 0 ? (
 						<div className="mimesiss-card p-6">
 							<div className="text-center text-muted-foreground">
-								Nu au fost găsite înregistrări pentru acest utilizator.
+								Nu au fost găsite înregistrări la activitățile ediției curente.
 							</div>
 						</div>
 					) : (
-						registrationsWithWorkshops.map((registration) => (
-							<div key={registration._id} className="mimesiss-card border-l-4 border-l-primary">
+						ordered.map(({ item: registration, today, live }) => (
+							<div key={registration._id} className={`mimesiss-card border-l-4 ${live ? 'border-l-accent ring-2 ring-accent/40' : today ? 'border-l-primary' : 'border-l-border'}`}>
 								<div className="p-6">
 									<div className="mb-4">
 										<div className="flex justify-between items-start mb-3">
 											<div>
+												{(live || today) && (
+													<span className="mb-2 inline-block rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">
+														{live ? 'În desfășurare acum' : 'Azi'}
+													</span>
+												)}
 												<h3 className="text-lg font-semibold mb-2 text-foreground">
 													{registration.workshop.title}
 												</h3>
@@ -134,6 +153,17 @@ export default async function AttendancePage({ params }: { params: Promise<{ use
 						))
 					)}
 				</div>
+			</div>
+
+			{/* Next participant: keep the scanner one tap away on a phone */}
+			<div className="sticky bottom-4 z-10 flex justify-center">
+				<Link
+					href="/dashboard/moderator/scan"
+					className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-lg transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+				>
+					<FaQrcode aria-hidden="true" />
+					Scanează următorul
+				</Link>
 			</div>
 		</div>
 	);
