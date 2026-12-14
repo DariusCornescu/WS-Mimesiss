@@ -1,14 +1,20 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useId, useMemo, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
-import { FaCalendarAlt, FaClock, FaMapMarkerAlt, FaUsers, FaSearch } from 'react-icons/fa';
+import { FaCheck } from 'react-icons/fa';
 import type { Workshop } from '@/types/models';
-import Card from '@/components/ui/Card';
-// registration context not needed on the list page
+import Sheet from '@/components/ui/Sheet';
+import FilterChips from '@/components/workshops/FilterChips';
+import SeatMeter from '@/components/workshops/SeatMeter';
+import { WorkshopRegistrationButton } from '@/components/WorkshopRegistrationButton';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useNow } from '@/components/ui/Countdown';
+import { workshopChoiceOpen } from '@/lib/workshop-choice';
+import { choiceLabel, dateBlock, FEED_FILTERS, filterFeed, type FeedFilter } from '@/lib/workshop-feed';
 
-// This is the same type from your server component
-type ExtendedWorkshop = {
+// The serialised shape WorkshopList hands over: dates as ISO strings.
+export type ExtendedWorkshop = {
 	_id: string;
 	id?: string;
 	isRegistered: boolean;
@@ -20,206 +26,225 @@ type ExtendedWorkshop = {
 
 interface WorkshopListClientProps {
 	initialWorkshops: ExtendedWorkshop[];
+	/** Shows the "Ale mele" filter only to someone who can have registrations. */
+	isSignedIn: boolean;
+	/** Holds a ticket with workshop access. */
+	holdsTicket: boolean;
+	/** Workshops the viewer's ticket and add-ons allow; 0 without a ticket. */
+	allowedWorkshops: number;
+	/** Server time in epoch seconds, used until the browser clock is known. */
+	renderedAt: number;
 }
 
-const FILTER_TYPE = {
-	ALL: 'toate',
-	WORKSHOP: 'workshop',
-	CONFERENCE: 'conferinta',
-};
+const typeLabel = (wsType: ExtendedWorkshop['wsType']) => (wsType === 'conferinta' ? 'Conferință' : 'Workshop');
 
-export default function WorkshopListClient({ initialWorkshops }: WorkshopListClientProps) {
-	// registration controls handled at the parent/server; this client only shows details
-	
-	// --- State for our filters ---
-	const [searchTerm, setSearchTerm] = useState('');
-	const [selectedType, setSelectedType] = useState(FILTER_TYPE.ALL);
-	const [showAvailable, setShowAvailable] = useState(false);
-	const [showMyRegistrations, setShowMyRegistrations] = useState(false);
+function toWorkshop(workshop: ExtendedWorkshop): Workshop {
+	return {
+		_id: workshop._id,
+		id: workshop._id,
+		title: workshop.title,
+		description: workshop.description,
+		date: workshop.date ?? '',
+		time: workshop.time,
+		location: workshop.location,
+		maxParticipants: workshop.maxParticipants,
+		currentParticipants: workshop.currentParticipants,
+		instructor: workshop.instructor,
+		status: workshop.status,
+		wsType: workshop.wsType,
+		url: workshop.url,
+	};
+}
 
-	// --- Memoize the filtered list ---
-	const filteredWorkshops = useMemo(() => {
-		return initialWorkshops.filter(w => {
-			const searchMatch = !searchTerm ||
-				w.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-				w.instructor?.toLowerCase().includes(searchTerm.toLowerCase());
+/** Day, month and hour stacked on the left of a card. */
+function TimeBlock({ date, time }: { date: string | null; time?: string }) {
+	const block = dateBlock(date);
+	return (
+		<div className="flex w-14 shrink-0 flex-col items-center rounded-lg border border-border bg-background py-2 text-center">
+			{block ? (
+				<>
+					<span className="text-xl font-semibold leading-none tabular-nums text-foreground">{block.day}</span>
+					<span className="mt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{block.month}</span>
+				</>
+			) : (
+				<span className="text-xs text-muted-foreground">Dată în curând</span>
+			)}
+			{time && <span className="mt-1.5 border-t border-border pt-1.5 text-xs font-semibold tabular-nums text-foreground">{time}</span>}
+		</div>
+	);
+}
 
-			const typeMatch = selectedType === FILTER_TYPE.ALL || w.wsType === selectedType;
+function RegisteredChip() {
+	return (
+		<span className="status-chip shrink-0 border border-success/40 bg-success/10 text-foreground">
+			<FaCheck className="h-2.5 w-2.5 text-success" aria-hidden="true" />
+			Înscris
+		</span>
+	);
+}
 
-			// Conferences have no seat cap, so they always count as available.
-			const availableMatch = !showAvailable || w.wsType === 'conferinta' || (w.maxParticipants - w.currentParticipants) > 0;
+function WorkshopCard({ workshop, onOpen }: { workshop: ExtendedWorkshop; onOpen: (id: string) => void }) {
+	const href = `/congres/workshops/${workshop._id}`;
+	const block = dateBlock(workshop.date);
 
-			const registrationMatch = !showMyRegistrations || w.isRegistered;
+	function open(event: MouseEvent<HTMLAnchorElement>) {
+		// Let new-tab and new-window clicks reach the full page.
+		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onOpen(workshop._id);
+	}
 
-			return searchMatch && typeMatch && availableMatch && registrationMatch;
-		});
-	}, [initialWorkshops, searchTerm, selectedType, showAvailable, showMyRegistrations]);
+	return (
+		<li>
+			<Link
+				href={href}
+				onClick={open}
+				aria-haspopup="dialog"
+				className="flex h-full gap-3 rounded-xl border border-border bg-card p-3 text-card-foreground transition-colors hover:border-accent/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:p-4"
+			>
+				<TimeBlock date={workshop.date} time={workshop.time} />
+				<div className="flex min-w-0 flex-1 flex-col gap-1">
+					<div className="flex items-start justify-between gap-2">
+						<h3 className="text-base font-semibold leading-snug tracking-normal text-foreground">{workshop.title}</h3>
+						{workshop.isRegistered && <RegisteredChip />}
+					</div>
+					{block && <span className="sr-only">{block.full}</span>}
+					<p className="text-sm text-muted-foreground">
+						<span className="font-medium text-foreground/80">{typeLabel(workshop.wsType)}</span>
+						{workshop.instructor && <> · {workshop.instructor}</>}
+					</p>
+					{workshop.location && <p className="truncate text-sm text-muted-foreground">{workshop.location}</p>}
+					<div className="mt-auto pt-2">
+						{workshop.wsType === 'workshop' ? (
+							<SeatMeter currentParticipants={workshop.currentParticipants} maxParticipants={workshop.maxParticipants} />
+						) : (
+							<p className="text-xs text-muted-foreground">Locuri nelimitate</p>
+						)}
+					</div>
+				</div>
+			</Link>
+		</li>
+	);
+}
 
+function DetailRow({ label, value }: { label: string; value?: string }) {
+	return (
+		<div className="flex gap-4 py-2.5">
+			<dt className="w-24 shrink-0 text-sm text-muted-foreground">{label}</dt>
+			<dd className="min-w-0 text-sm font-medium text-foreground">{value || 'De stabilit'}</dd>
+		</div>
+	);
+}
 
-	// --- Helper styles for filter buttons ---
-	const activeBtnClass = "bg-primary text-primary-foreground";
-	const inactiveBtnClass = "bg-secondary text-secondary-foreground hover:bg-secondary/80";
+export default function WorkshopListClient({ initialWorkshops, isSignedIn, holdsTicket, allowedWorkshops, renderedAt }: WorkshopListClientProps) {
+	const [query, setQuery] = useState('');
+	const [filter, setFilter] = useState<FeedFilter>('all');
+	const [openId, setOpenId] = useState<string | null>(null);
+	// Kept after closing, so the sheet keeps its content while it slides out.
+	const [shownId, setShownId] = useState<string | null>(null);
+	const searchId = useId();
+	const resultsId = useId();
+	const settings = useAppSettings();
+	const now = (useNow() ?? renderedAt) * 1000;
+
+	const filters = useMemo(() => FEED_FILTERS.filter(option => option.value !== 'mine' || isSignedIn), [isSignedIn]);
+	const visible = useMemo(() => filterFeed(initialWorkshops, filter, query), [initialWorkshops, filter, query]);
+	// Looked up in the full list, so the sheet stays open when a cancellation
+	// takes the workshop out of "Ale mele"; fresh props arrive after a refresh.
+	const selected = shownId ? initialWorkshops.find(workshop => workshop._id === shownId) ?? null : null;
+
+	function openSheet(id: string) {
+		setShownId(id);
+		setOpenId(id);
+	}
+
+	const chosen = initialWorkshops.filter(workshop => workshop.wsType === 'workshop' && workshop.isRegistered).length;
+	const showChoice = holdsTicket && allowedWorkshops > 0 && workshopChoiceOpen(settings, true, now);
+
+	function reset() {
+		setFilter('all');
+		setQuery('');
+	}
 
 	return (
 		<>
-			{/* --- FILTER UI --- */}
-			<Card className="mb-8 p-6 space-y-4">
-				{/* Search Bar */}
-				<div className="relative">
-					<input
-						type="text"
-						placeholder="Caută după titlu sau instructor..."
-						value={searchTerm}
-						onChange={e => setSearchTerm(e.target.value)}
-						className="mimesiss-input !pl-10 w-full" // Assuming you have a global input style
-					/>
-					<FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-				</div>
-
-				{/* Type Buttons */}
-				<div className="flex flex-wrap gap-2">
-					<button
-						type='button'
-						onClick={() => setSelectedType(FILTER_TYPE.ALL)}
-						className={`px-4 py-2 rounded-md text-sm font-medium ${selectedType === FILTER_TYPE.ALL ? activeBtnClass : inactiveBtnClass}`}
-					>
-						Toate
-					</button>
-					<button
-						type='button'
-						onClick={() => setSelectedType(FILTER_TYPE.WORKSHOP)}
-						className={`px-4 py-2 rounded-md text-sm font-medium ${selectedType === FILTER_TYPE.WORKSHOP ? activeBtnClass : inactiveBtnClass}`}
-					>
-						Workshops
-					</button>
-					<button
-						type='button'
-						onClick={() => setSelectedType(FILTER_TYPE.CONFERENCE)}
-						className={`px-4 py-2 rounded-md text-sm font-medium ${selectedType === FILTER_TYPE.CONFERENCE ? activeBtnClass : inactiveBtnClass}`}
-					>
-						Conferințe
-					</button>
-				</div>
-
-				{/* Checkboxes */}
-				<div className="flex flex-col sm:flex-row sm:gap-6 space-y-2 sm:space-y-0">
-					<label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
-						<input
-							type="checkbox"
-							className="h-4 w-4 rounded border-gray-300 text-accent focus:ring-primary"
-							checked={showAvailable}
-							onChange={e => setShowAvailable(e.target.checked)}
-						/>
-						Afișează doar locuri disponibile
-					</label>
-					<label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
-						<input
-							type="checkbox"
-							className="h-4 w-4 rounded border-gray-300 text-accent focus:ring-primary"
-							checked={showMyRegistrations}
-							onChange={e => setShowMyRegistrations(e.target.checked)}
-						/>
-						Doar înscrierile mele
-					</label>
-				</div>
-			</Card>
-
-			{/* --- WORKSHOP LIST --- */}
-			{filteredWorkshops.length === 0 ? (
-				<div className="text-center py-12">
-					<p className="text-muted-foreground text-lg">
-						Niciun workshop nu corespunde filtrelor selectate.
+			<div className="sticky top-[var(--header-h)] z-10 -mx-5 mb-4 space-y-3 border-b border-border bg-background px-5 pb-3 pt-3">
+				{showChoice && (
+					<p role="status" className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm" data-complete={chosen >= allowedWorkshops ? '' : undefined}>
+						<span className="font-semibold text-foreground">{choiceLabel(chosen, allowedWorkshops)}</span>
+						<span className="text-muted-foreground">
+							{chosen >= allowedWorkshops ? 'Ai ales tot' : `Mai poți alege ${allowedWorkshops - chosen}`}
+						</span>
 					</p>
+				)}
+				<div>
+					<label htmlFor={searchId} className="sr-only">Caută o activitate</label>
+					<input
+						id={searchId}
+						type="search"
+						inputMode="search"
+						enterKeyHint="search"
+						autoComplete="off"
+						placeholder="Caută după titlu, instructor sau sală"
+						aria-describedby={resultsId}
+						value={query}
+						onChange={event => setQuery(event.target.value)}
+						className="field"
+					/>
+				</div>
+				<FilterChips label="Filtrează activitățile" options={filters} value={filter} onChange={setFilter} />
+			</div>
+
+			<p id={resultsId} role="status" className="mb-3 text-sm text-muted-foreground">
+				{visible.length === 1 ? '1 activitate' : `${visible.length} activități`}
+			</p>
+
+			{visible.length === 0 ? (
+				<div className="rounded-xl border border-dashed border-border px-4 py-10 text-center">
+					<p className="text-base text-foreground">Nicio activitate pentru filtrele alese.</p>
+					<button type="button" onClick={reset} className="btn-ghost mt-3 text-sm">Arată toate activitățile</button>
 				</div>
 			) : (
-				<div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-					{filteredWorkshops.map((workshop) => (
-						<Card key={workshop._id?.toString()} className="p-6 flex flex-col justify-between">
-							{/* This is the same mapping logic from your original file */}
-							<h3 className="text-xl font-semibold text-foreground mb-2">
-								{workshop.title}
-							</h3>
-							<div className='my-2'>
-								<span className="pill">{workshop.wsType === 'workshop' ? 'Workshop' : 'Conferință'}</span>
-							</div>
-
-							<div className="space-y-3">
-								{workshop.date && (
-									<div className="flex items-center text-sm text-muted-foreground">
-										<FaCalendarAlt className="h-4 w-4 mr-2" />
-										{new Date(workshop.date).toLocaleDateString('ro-RO', {
-											weekday: 'long',
-											year: 'numeric',
-											month: 'long',
-											day: 'numeric',
-										})}
-									</div>
-								)}
-								{workshop.time && (
-									<div className="flex items-center text-sm text-muted-foreground">
-										<FaClock className="h-4 w-4 mr-2" />
-										{workshop.time || 'Ora va fi anunțată'}
-									</div>
-								)}
-								{workshop.location && (
-									<div className="flex items-center text-sm text-muted-foreground">
-										<FaMapMarkerAlt className="h-4 w-4 mr-2" />
-										{workshop.location}
-									</div>
-								)}
-								<div className="flex items-center text-sm text-muted-foreground">
-									<FaUsers className="h-4 w-4 mr-2" />
-									{workshop.wsType === 'conferinta' ? (
-										<>
-											{workshop.currentParticipants || 0} {workshop.currentParticipants === 1 ? 'participant' : 'participanți'}
-										</>
-									) : (
-										workshop.currentParticipants === 0 ? `Niciun participant din ${workshop.maxParticipants}` : (
-											<>
-												{(workshop.currentParticipants || 0)} / {workshop.maxParticipants || 0} participanți
-											</>
-										)
-									)}
-								</div>
-							</div>
-
-							<div className="mt-4 pt-4 border-t border-border">
-								{workshop.instructor && (
-									<p className="text-sm text-muted-foreground mb-3">
-										Instructor: <span className="font-medium text-foreground">{workshop.instructor}</span>
-									</p>
-								)}
-								{workshop.currentParticipants !== 0 && workshop.wsType !== 'conferinta' && (
-									<div className="flex items-center justify-between my-2">
-										<div className="flex-1">
-											<div className="bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-												<div
-													className="bg-primary h-2 rounded-full transition-all duration-300"
-													style={{
-														width: `${Math.min(100, Math.max(0, ((workshop.currentParticipants || 0) / (workshop.maxParticipants || 1)) * 100))}%`,
-													}}
-												></div>
-											</div>
-										</div>
-										<span className="ml-3 text-xs text-muted-foreground">
-											{Math.round(((workshop.currentParticipants || 0) / (workshop.maxParticipants || 1)) * 100)}% complet
-										</span>
-									</div>
-								)}
-							</div>
-							{/* Registration button removed on list page - only details link shown */}
-							<div className="mt-6">
-								<Link
-									href={`/congres/workshops/${workshop._id || workshop.id || ''}`}
-									className="w-full block text-center bg-secondary hover:bg-secondary/90 text-secondary-foreground font-medium py-2 px-4 rounded-md transition duration-200"
-								>
-									Vezi detalii
-								</Link>
-							</div>
-						</Card>
-					))}
-				</div>
+				<ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+					{visible.map(workshop => <WorkshopCard key={workshop._id} workshop={workshop} onOpen={openSheet} />)}
+				</ul>
 			)}
+
+			<Sheet
+				open={openId !== null && selected !== null}
+				onClose={() => setOpenId(null)}
+				title={selected?.title ?? ''}
+				description={selected ? [typeLabel(selected.wsType), selected.instructor].filter(Boolean).join(' · ') : undefined}
+				footer={selected && (
+					<WorkshopRegistrationButton
+						key={selected._id}
+						workshop={toWorkshop(selected)}
+						isRegistered={selected.isRegistered}
+						renderedAt={renderedAt}
+						holdsTicket={holdsTicket}
+					/>
+				)}
+			>
+				{selected && (
+					<div className="space-y-4">
+						<dl className="divide-y divide-border rounded-lg border border-border px-3">
+							<DetailRow label="Data" value={dateBlock(selected.date)?.full} />
+							<DetailRow label="Ora" value={selected.time} />
+							<DetailRow label="Locația" value={selected.location} />
+							<DetailRow label="Instructor" value={selected.instructor} />
+						</dl>
+						{selected.wsType === 'workshop' ? (
+							<SeatMeter currentParticipants={selected.currentParticipants} maxParticipants={selected.maxParticipants} />
+						) : (
+							<p className="text-sm text-muted-foreground">Locuri nelimitate · {selected.currentParticipants} {selected.currentParticipants === 1 ? 'participant înscris' : 'participanți înscriși'}</p>
+						)}
+						{selected.description && <p className="whitespace-pre-line text-sm leading-6 text-foreground">{selected.description}</p>}
+						<Link href={`/congres/workshops/${selected._id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent underline underline-offset-4">
+							Pagina completă a activității
+						</Link>
+					</div>
+				)}
+			</Sheet>
 		</>
 	);
 }

@@ -86,6 +86,9 @@
   --primary:356 59% 29%; --primary-foreground:35 70% 96%; --secondary:350 49% 20%; --secondary-foreground:35 70% 96%;
   --muted:27 36% 94%; --muted-foreground:350 13% 34%; --accent:350 49% 20%; --accent-foreground:35 70% 96%;
   --border:23 24% 83%; --input:23 24% 83%; --ring:356 59% 29%;
+  /* Status colours dark enough for AA text on the ivory surface. */
+  --success:142 60% 25%; --success-foreground:35 70% 96%; --warning:30 90% 30%; --warning-foreground:35 70% 96%;
+  --destructive:0 65% 40%; --destructive-foreground:35 70% 96%;
   --yellow:#e8cfac; --navy:#42191d; color:#42191d; background:#fcf8f3;
 }
 .public-site main { background:#fcf8f3; }
