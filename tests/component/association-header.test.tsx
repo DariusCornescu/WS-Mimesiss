@@ -245,12 +245,42 @@ describe('AssociationHeader congress navigation', () => {
 })
 
 describe('AssociationHeader account controls', () => {
-  it('keeps the account link available when the session lookup fails', async () => {
+  it('offers sign-in links when the session lookup fails', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
     await renderHeader()
 
-    expect(screen.getByRole('link', { name: 'Contul meu' })).toHaveAttribute('title', expect.stringContaining('Starea sesiunii'))
+    expect(screen.getByRole('link', { name: 'Conectare' })).toHaveAttribute('href', '/auth/login')
+    expect(screen.getByRole('link', { name: 'Creează cont' })).toHaveAttribute('href', '/auth/signup')
+    expect(screen.queryByRole('link', { name: 'Contul meu' })).not.toBeInTheDocument()
+  })
+
+  it('shows neither account nor sign-in links until the session answers', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+    mockState.pathname = '/'
+    render(<AssociationHeader />)
+
+    expect(screen.queryByRole('link', { name: 'Contul meu' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Conectare' })).not.toBeInTheDocument()
+  })
+
+  it('looks the session up once, not again on every public navigation', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ signedIn: false }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { rerender } = await renderHeader()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    mockState.pathname = '/despre'
+    rerender(<AssociationHeader />)
+    await act(async () => {})
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Leaving the account area (after sign-in or sign-out) re-checks it.
+    mockState.pathname = '/auth/login'
+    rerender(<AssociationHeader />)
+    mockState.pathname = '/'
+    rerender(<AssociationHeader />)
+    await act(async () => {})
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('offers a skip link and sign-in links when signed out', async () => {

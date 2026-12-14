@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { FaBars, FaChevronDown, FaTimes, FaUser, FaArrowRight } from 'react-icons/fa'
 import { PATH_COVER, PATH_HREF } from '@/lib/path-project'
+import { isPublicPath } from '@/lib/public-routes'
 import styles from './AssociationHeader.module.css'
 
 const links = [
@@ -38,10 +39,12 @@ export default function AssociationHeader() {
   const pathname = usePathname()
   const [openPath, setOpenPath] = useState<string | null>(null)
   const [congressOpen, setCongressOpen] = useState(false)
+  // null until /api/session answers; the account controls stay empty meanwhile.
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
-  const [sessionError, setSessionError] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuPanelRef = useRef<HTMLDialogElement>(null)
+  const refreshSessionRef = useRef<() => void>(() => {})
+  const previousPathRef = useRef(pathname)
   const open = openPath === pathname
   const inCongress = pathname.startsWith('/congres')
 
@@ -56,16 +59,26 @@ export default function AssociationHeader() {
         const session: unknown = await response.json()
         if (!session || typeof session !== 'object' || !('signedIn' in session) || typeof session.signedIn !== 'boolean') throw new Error('Invalid session response')
         setSignedIn(session.signedIn)
-        setSessionError(false)
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return
-        setSignedIn(null)
-        setSessionError(true)
+        // Offer sign-in rather than an account link that may not work; the
+        // dashboard sends a signed-in visitor straight through anyway.
+        setSignedIn(false)
       }
     }
+    const onFocus = () => { void refresh() }
+    refreshSessionRef.current = onFocus
     void refresh()
-    window.addEventListener('focus', refresh)
-    return () => { controller?.abort(); window.removeEventListener('focus', refresh) }
+    window.addEventListener('focus', onFocus)
+    return () => { controller?.abort(); window.removeEventListener('focus', onFocus); refreshSessionRef.current = () => {} }
+  }, [])
+
+  // The session can only change in the account area (sign-in, sign-out), so
+  // re-check when leaving it instead of on every navigation.
+  useEffect(() => {
+    const previous = previousPathRef.current
+    previousPathRef.current = pathname
+    if (previous !== pathname && !isPublicPath(previous)) refreshSessionRef.current()
   }, [pathname])
 
   const isPrimaryActive = (href: string) => (
@@ -126,16 +139,17 @@ export default function AssociationHeader() {
           ))}
         </nav>
 
+        {/* The container keeps its width while the session is unknown, so nothing shifts when it resolves. */}
         <div className={styles.authControls}>
           {signedIn === false ? <>
             <Link href="/auth/login" prefetch={false} className={styles.signInLink}>Conectare</Link>
             <Link href="/auth/signup" prefetch={false} className={styles.signUpLink}>Creează cont</Link>
-          </> :
-            <Link href="/dashboard" prefetch={false} className={styles.accountLink} title={sessionError ? 'Starea sesiunii nu este disponibilă. Deschide contul pentru verificare.' : undefined} aria-label="Contul meu">
+          </> : signedIn === true ?
+            <Link href="/dashboard" prefetch={false} className={styles.accountLink} aria-label="Contul meu">
               <FaUser aria-hidden="true" />
               <span>Contul meu</span>
             </Link>
-          }
+          : null}
         </div>
 
         <button
@@ -183,8 +197,7 @@ export default function AssociationHeader() {
           <nav className={styles.mobileShortcuts} aria-label="Acces rapid"><Link href="/congres/workshops" onClick={closeMenu}>Ateliere <FaArrowRight aria-hidden="true" /></Link><Link href="/congres/gallery" onClick={closeMenu}>Galerie foto <FaArrowRight aria-hidden="true" /></Link></nav>
         </div>
         <div className={styles.mobileAuth}>
-          {signedIn === false ? <><Link href="/auth/login" prefetch={false} onClick={closeMenu}>Conectare</Link><Link href="/auth/signup" prefetch={false} className={styles.mobileSignUp} onClick={closeMenu}>Creează cont</Link></> : <Link href="/dashboard" prefetch={false} className={styles.mobileAccountLink} onClick={closeMenu}><FaUser aria-hidden="true" />Contul meu</Link>}
-          {sessionError && <span role="status" className="text-xs text-muted-foreground">Deschide contul pentru a verifica sesiunea.</span>}
+          {signedIn === false ? <><Link href="/auth/login" prefetch={false} onClick={closeMenu}>Conectare</Link><Link href="/auth/signup" prefetch={false} className={styles.mobileSignUp} onClick={closeMenu}>Creează cont</Link></> : signedIn === true ? <Link href="/dashboard" prefetch={false} className={styles.mobileAccountLink} onClick={closeMenu}><FaUser aria-hidden="true" />Contul meu</Link> : null}
         </div>
       </dialog>}
     </header>
