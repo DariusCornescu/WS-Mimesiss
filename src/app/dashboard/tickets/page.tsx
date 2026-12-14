@@ -77,13 +77,21 @@ export default async function MyTicketsPage() {
         <div className="text-center py-16 mimesiss-section-card">
           <FaTicketAlt className="mx-auto h-12 w-12 text-muted-foreground mb-3" />
           <h3 className="text-lg font-medium text-foreground">Nu ai bilete achiziționate</h3>
-          <p className="text-muted-foreground text-sm mt-1 mb-6">
-            Cumpără un bilet pentru a participa la următorul eveniment.
-          </p>
-          <Link href="/payment" className="mimesiss-btn-primary inline-flex items-center gap-2">
-            <FaTicketAlt className="h-4 w-4" />
-            Cumpără bilet
-          </Link>
+          {appSettings.paymentsEnabled ? (
+            <>
+              <p className="text-muted-foreground text-sm mt-1 mb-6">
+                Cumpără un bilet pentru a participa la următorul eveniment.
+              </p>
+              <Link href="/payment" className="mimesiss-btn-primary inline-flex items-center gap-2">
+                <FaTicketAlt className="h-4 w-4" />
+                Cumpără bilet
+              </Link>
+            </>
+          ) : (
+            <p className="text-muted-foreground text-sm mt-1">
+              Vânzarea biletelor este momentan închisă. Biletele cumpărate vor apărea aici.
+            </p>
+          )}
         </div>
       )}
 
