@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRole, toAuthResponse } from '@/lib/auth'
+import connectDB from '@/lib/mongodb'
 import { Payment, IssuedTicket } from '@/models'
 import { objectId } from '@/lib/validation'
 
 export async function DELETE(req: NextRequest) {
   try {
     await requireRole('admin')
+    await connectDB()
 
     const { paymentId } = await req.json()
 
@@ -22,12 +24,15 @@ export async function DELETE(req: NextRequest) {
 
     // Keep provider-backed records so later webhook retries cannot resurrect
     // deleted tickets. Refunds require a separate, auditable Stripe workflow.
-    if (payment.stripePaymentIntentId || payment.stripeSessionId?.startsWith('pi_') || payment.stripeSessionId?.startsWith('cs_')) {
+    const isStripePayment =
+      (payment.stripePaymentIntentId && !payment.stripePaymentIntentId.startsWith('manual_')) ||
+      (payment.stripeSessionId && !payment.stripeSessionId.startsWith('manual_'))
+    if (isStripePayment) {
       return NextResponse.json({ error: 'Plățile Stripe nu pot fi șterse. Folosește procedura de rambursare și anulare a biletelor.' }, { status: 409 })
     }
     // Delete associated issued tickets first, then the payment
-    await IssuedTicket.deleteMany({ paymentId: paymentId })
-    await Payment.findByIdAndDelete(paymentId)
+    await IssuedTicket.deleteMany({ paymentId: String(payment._id) })
+    await Payment.findByIdAndDelete(payment._id)
 
     return NextResponse.json({ 
       success: true, 

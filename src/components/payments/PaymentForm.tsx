@@ -10,6 +10,7 @@ import PageIntro from '@/components/ui/PageIntro';
 export default function PaymentForm({users, tickets}: {users: User[], tickets: Ticket[]}) {
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [ticketCategory, setTicketCategory] = useState<'workshop' | 'ball'>('workshop');
 	const router = useRouter();
 
 	const handleSubmit = async (e: React.FormEvent) => {
@@ -23,6 +24,7 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 			const userId = formData.get('user')?.toString();
 			const ticketId = formData.get('ticket')?.toString();
 			const amount = formData.get('amount')?.toString();
+			const categoryValue = formData.get('ticketCategory')?.toString();
 
 			if (!userId || !ticketId || !amount) {
 				setError('Toate câmpurile sunt obligatorii');
@@ -30,15 +32,20 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 				return;
 			}
 
+			const selectedTicket = tickets.find(t => (t._id || t.id) === ticketId);
+			const resolvedCategory: 'workshop' | 'ball' =
+				categoryValue === 'ball' || categoryValue === 'workshop'
+					? categoryValue
+					: selectedTicket?.category || ticketCategory;
+
 			const paymentData = {
 				clerkId: userId,
 				ticketId: ticketId,
-				ticketType: tickets.find(t => (t._id || t.id) === ticketId)?.type || 'unknown',
-
-				amount: Number(amount) * 100, // Convert to cents
+				ticketType: selectedTicket?.type || 'unknown',
+				ticketCategory: resolvedCategory,
+				amount: Math.round(Number(amount) * 100), // Convert to cents
 				currency: 'RON',
 				stripeSessionId: `manual_${Date.now()}_${userId}`,
-				stripePaymentIntentId: `manual_${Date.now()}_${userId}`,
 				status: 'completed' as const,
 				createdAt: new Date(),
 				updatedAt: new Date(),
@@ -59,8 +66,7 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 				throw new Error(errorData.details || errorData.error || 'Failed to create payment');	
 			}
 
-			const newPayment = await response.json();
-			console.log('New payment created:', newPayment);
+			await response.json();
 			
 			// Redirect to payments list
 			router.push('/admin/payments');
@@ -122,7 +128,19 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 
 						<div>
 							<label htmlFor="ticket" className="mb-2 block text-sm font-semibold text-foreground">Tipul biletului</label>
-							<select id="ticket" name="ticket" className="mimesiss-input min-h-12" required disabled={isSubmitting}>
+							<select
+								id="ticket"
+								name="ticket"
+								className="mimesiss-input min-h-12"
+								required
+								disabled={isSubmitting}
+								onChange={(event) => {
+									const chosen = tickets.find(t => (t._id || t.id) === event.target.value);
+									if (chosen?.category === 'ball' || chosen?.category === 'workshop') {
+										setTicketCategory(chosen.category);
+									}
+								}}
+							>
 								<option value="">Alege un bilet</option>
 								{tickets.map(ticket => (
 									<option key={ticket._id || ticket.id} value={ticket._id || ticket.id}>{ticket.title}</option>
@@ -130,7 +148,23 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 							</select>
 						</div>
 
-						<div className="md:col-span-2 md:max-w-sm">
+						<div>
+							<label htmlFor="ticketCategory" className="mb-2 block text-sm font-semibold text-foreground">Categorie bilet</label>
+							<select
+								id="ticketCategory"
+								name="ticketCategory"
+								value={ticketCategory}
+								onChange={(event) => setTicketCategory(event.target.value === 'ball' ? 'ball' : 'workshop')}
+								className="mimesiss-input min-h-12"
+								required
+								disabled={isSubmitting}
+							>
+								<option value="workshop">Congres / Workshop</option>
+								<option value="ball">Bal</option>
+							</select>
+						</div>
+
+						<div>
 							<label htmlFor="amount" className="mb-2 block text-sm font-semibold text-foreground">Sumă (RON)</label>
 							<input
 								type="number"

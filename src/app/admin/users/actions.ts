@@ -2,8 +2,10 @@
 
 import { currentUser } from '@clerk/nextjs/server'
 import { clerkClient } from '@clerk/nextjs/server'
+import { revalidatePath } from 'next/cache'
+import mongoose from 'mongoose'
 import connectDB from '@/lib/mongodb'
-import { User } from '@/models'
+import { User, Registration, Workshop, IssuedTicket } from '@/models'
 import { requireRole } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import type { UserRole, UserType, User as UserInterface } from '@/types/models'
@@ -58,11 +60,11 @@ export async function updateUserRole(formData: FormData) {
       updateData.userType = (userType as UserType) || null
     }
 
-    // Update user data in MongoDB
+    // Update user data in MongoDB (do not upsert stub records for unknown IDs)
     const updatedUser = await User.findOneAndUpdate(
       { clerkId: userId },
       updateData,
-      { new: true, upsert: true }
+      { new: true, upsert: false }
     )
 
     if (!updatedUser) {
@@ -126,9 +128,12 @@ export async function deleteUser(formData: FormData) {
 
     await connectDB()
 
-    // Check if user to be deleted is admin
+    // Check if user to be deleted exists and whether they are the last admin
     const userToDelete = await User.findOne({ clerkId: userId })
-    if (userToDelete?.role === 'admin') {
+    if (!userToDelete) {
+      throw new Error('Utilizatorul nu a fost găsit.')
+    }
+    if (userToDelete.role === 'admin') {
       // Count total admins
       const adminCount = await User.countDocuments({ role: 'admin' })
       if (adminCount <= 1) {
@@ -136,12 +141,32 @@ export async function deleteUser(formData: FormData) {
       }
     }
 
-    // Delete user from MongoDB first
-    await User.findOneAndDelete({ clerkId: userId })
+    // Release workshop seats held by the user's registrations
+    const registrations = await Registration.find({ userId }).lean()
+    for (const reg of registrations) {
+      if (reg.workshopId && mongoose.isValidObjectId(reg.workshopId)) {
+        await Workshop.updateOne(
+          { _id: reg.workshopId, currentParticipants: { $gt: 0 } },
+          { $inc: { currentParticipants: -1 } }
+        )
+      }
+    }
+    if (registrations.length > 0) {
+      await Registration.deleteMany({ userId })
+    }
 
-    // Delete user from Clerk
+    // Cancel any active tickets belonging to this user
+    await IssuedTicket.updateMany(
+      { clerkId: userId, status: 'active' },
+      { $set: { status: 'cancelled' } }
+    )
+
+    // Delete user from Clerk first so a failure does not leave an orphaned auth account
     const client = await clerkClient()
     await client.users.deleteUser(userId)
+
+    // Delete user from MongoDB
+    await User.findOneAndDelete({ clerkId: userId })
 
     return {
       success: true,
@@ -151,6 +176,24 @@ export async function deleteUser(formData: FormData) {
     console.error('Error deleting user:', error)
     throw new Error(error instanceof Error ? error.message : 'A apărut o eroare la ștergerea utilizatorului.')
   }
+}
+
+export async function revokeAllModerators(): Promise<{ count: number }> {
+  const clerkUser = await currentUser()
+  if (!clerkUser) {
+    redirect('/auth/login')
+  }
+
+  await requireRole('admin')
+  await connectDB()
+
+  const result = await User.updateMany(
+    { role: 'moderator' },
+    { $set: { role: 'user' } }
+  )
+
+  revalidatePath('/admin/users')
+  return { count: result.modifiedCount ?? 0 }
 }
 
 export async function fetchAllUsers() {

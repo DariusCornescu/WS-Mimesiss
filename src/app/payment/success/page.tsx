@@ -1,12 +1,14 @@
 import { auth } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
 import connectDB from '@/lib/mongodb'
-import { Payment } from '@/models'
+import { IssuedTicket, Payment } from '@/models'
 import { PaymentAttempt } from '@/models/PaymentAttempt'
 import PaymentStatusRefresh from '@/components/payments/PaymentStatusRefresh'
 import PaymentResult from '@/components/payments/PaymentResult'
 import PaymentShell from '@/components/payments/PaymentShell'
+import { fulfillPayment } from '@/lib/payment-fulfillment'
 import { getAppSettings } from '@/lib/settings'
+import { stripe } from '@/lib/stripe'
 import { workshopChoiceOpen } from '@/lib/workshop-choice'
 
 type SearchParams = Promise<{ payment_intent?: string | string[] }>
@@ -17,13 +19,13 @@ export default async function PaymentSuccessPage({ searchParams }: { searchParam
 
   const value = (await searchParams).payment_intent
   const paymentIntentId = typeof value === 'string' && /^pi_[a-zA-Z0-9]+$/.test(value) ? value : null
-  let state: 'complete' | 'pending' | 'unverified' = 'unverified'
+  let state: 'complete' | 'pending' | 'failed' | 'unverified' = 'unverified'
   let workshopTicket = false
   let withAddOn = false
 
   if (paymentIntentId) {
     await connectDB()
-    const payment = await Payment.findOne({
+    let payment = await Payment.findOne({
       clerkId: userId,
       stripePaymentIntentId: paymentIntentId,
       // The add-on record shares the payment intent; the ticket is the other one.
@@ -31,12 +33,38 @@ export default async function PaymentSuccessPage({ searchParams }: { searchParam
       status: 'completed',
       fulfillmentComplete: true,
     }).select('_id ticketCategory').lean()
+
+    if (!payment && process.env.STRIPE_SECRET_KEY) {
+      try {
+        const intent = await stripe.paymentIntents.retrieve(paymentIntentId)
+        if (intent.metadata?.clerkId === userId) {
+          if (intent.status === 'succeeded') {
+            await fulfillPayment(intent)
+            payment = await Payment.findOne({
+              clerkId: userId,
+              stripePaymentIntentId: paymentIntentId,
+              stripeSessionId: { $ne: paymentIntentId + ':addon' },
+              status: 'completed',
+              fulfillmentComplete: true,
+            }).select('_id ticketCategory').lean()
+            if (payment) {
+              await IssuedTicket.find({ paymentId: String(payment._id) }).select('_id ticketNumber').lean()
+            }
+          } else if (intent.status === 'requires_payment_method' || intent.status === 'canceled') {
+            state = 'failed'
+          }
+        }
+      } catch {
+        // Fall back to database attempt status if Stripe lookup or fulfillment fails
+      }
+    }
+
     if (payment) {
       state = 'complete'
       workshopTicket = payment.ticketCategory !== 'ball'
       withAddOn = Boolean(await Payment.exists({ clerkId: userId, stripeSessionId: paymentIntentId + ':addon', status: 'completed' }))
     }
-    else {
+    else if (state !== 'failed') {
       const attempt = await PaymentAttempt.findOne({
         clerkId: userId,
         stripePaymentIntentId: paymentIntentId,
@@ -80,6 +108,16 @@ export default async function PaymentSuccessPage({ searchParams }: { searchParam
           actions={[
             { href: '/dashboard/tickets', label: 'Verifică biletele mele' },
             { href: '/payment', label: 'Înapoi la selecția biletelor', variant: 'secondary' },
+          ]}
+        />
+      ) : state === 'failed' ? (
+        <PaymentResult
+          variant="cancelled"
+          title="Plata nu a fost finalizată"
+          description="Plata nu a fost finalizată — autentificarea cardului nu a reușit sau plata a fost anulată. Nu ți-a fost retrasă nicio sumă."
+          actions={[
+            { href: '/payment', label: 'Încearcă din nou' },
+            { href: '/dashboard/tickets', label: 'Verifică biletele mele', variant: 'secondary' },
           ]}
         />
       ) : (

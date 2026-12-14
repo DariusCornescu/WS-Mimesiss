@@ -6,17 +6,20 @@ import { PaymentAttempt, type PaymentAttemptRecord } from '@/models/PaymentAttem
 
 class FulfillmentAlreadyComplete extends Error {}
 
+export class PermanentFulfillmentError extends Error {}
+
 export async function fulfillPayment(intent: Stripe.PaymentIntent) {
-  if (intent.status !== 'succeeded' || intent.currency !== 'ron' || intent.amount_received !== intent.amount) throw new Error('Unexpected payment state')
-  const meta = intent.metadata
+  if (intent.currency !== 'ron') throw new PermanentFulfillmentError('Unsupported payment currency')
+  if (intent.status !== 'succeeded' || intent.amount_received !== intent.amount) throw new PermanentFulfillmentError('Unexpected payment state')
+  const meta = intent.metadata ?? {}
   const quantity = Number(meta.quantity || '1')
-  if (!meta.clerkId || !meta.ticketId || !meta.ticketType || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) throw new Error('Invalid payment metadata')
-  if (meta.attemptId && !mongoose.isValidObjectId(meta.attemptId)) throw new Error('Invalid payment attempt')
+  if (!meta.clerkId || !meta.ticketId || !meta.ticketType || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) throw new PermanentFulfillmentError('Missing payment metadata')
+  if (meta.attemptId && !mongoose.isValidObjectId(meta.attemptId)) throw new PermanentFulfillmentError('Payment metadata does not match checkout attempt')
   // An add-on bought in the same payment gets its own payment record, so the
   // ticket keeps its own price and the add-on rules see a separate purchase.
   const addOnAmount = meta.addOnTicketId ? Number(meta.addOnAmount) : 0
   if (meta.addOnTicketId && (!mongoose.isValidObjectId(meta.addOnTicketId) || !meta.addOnTicketType || !meta.attemptId
-    || !Number.isSafeInteger(addOnAmount) || addOnAmount < 1 || addOnAmount >= intent.amount)) throw new Error('Invalid payment metadata')
+    || !Number.isSafeInteger(addOnAmount) || addOnAmount < 1 || addOnAmount >= intent.amount)) throw new PermanentFulfillmentError('Missing payment metadata')
   const baseAmount = intent.amount - addOnAmount
   await connectDB()
   // Read-only replay fast path. The transaction below still rechecks concurrent
@@ -44,13 +47,16 @@ export async function fulfillPayment(intent: Stripe.PaymentIntent) {
       )
       const firstNumber = sequence!.seq - quantity + 1
       const owner = await User.findOneAndUpdate({ clerkId: meta.clerkId }, { $inc: { paymentRevision: 1 } }, { session, new: true })
-      if (!owner) throw new Error('Payment owner missing')
+      if (!owner) throw new PermanentFulfillmentError('Ticket owner not found')
       const attempt = meta.attemptId
         ? await PaymentAttempt.findById(meta.attemptId).session(session).lean() as PaymentAttemptRecord | null
         : null
-      if (meta.attemptId && (!attempt || attempt.clerkId !== meta.clerkId || attempt.ticketId !== meta.ticketId || attempt.ticketType !== meta.ticketType || attempt.quantity !== quantity || attempt.amount !== intent.amount || attempt.category !== meta.ticketCategory || (attempt.stripePaymentIntentId && attempt.stripePaymentIntentId !== intent.id) || attempt.status === 'cancelled'
+      if (meta.attemptId && attempt?.status === 'cancelled') {
+        throw new PermanentFulfillmentError('Checkout attempt was cancelled before fulfillment')
+      }
+      if (meta.attemptId && (!attempt || attempt.clerkId !== meta.clerkId || attempt.ticketId !== meta.ticketId || attempt.ticketType !== meta.ticketType || attempt.quantity !== quantity || attempt.amount !== intent.amount || attempt.category !== meta.ticketCategory || (attempt.stripePaymentIntentId && attempt.stripePaymentIntentId !== intent.id)
         || (attempt.addOnTicketId ?? '') !== (meta.addOnTicketId ?? '') || (attempt.addOnAmount ?? 0) !== addOnAmount)) {
-        throw new Error('Payment does not match its reservation')
+        throw new PermanentFulfillmentError('Payment metadata does not match checkout attempt')
       }
       let payment = await Payment.findOne({ stripeSessionId: intent.id }).session(session)
       if (payment?.fulfillmentComplete || payment?.status === 'refunded') throw new FulfillmentAlreadyComplete()
@@ -100,4 +106,45 @@ export async function fulfillPayment(intent: Stripe.PaymentIntent) {
   } catch (error) {
     if (!(error instanceof FulfillmentAlreadyComplete)) throw error
   }
+}
+
+export async function refundPayment(paymentIntentId: string): Promise<{ refunded: boolean; count?: number }> {
+  await connectDB()
+  let result: { refunded: boolean; count?: number } = { refunded: false }
+  const session = await mongoose.startSession()
+  try {
+    await session.withTransaction(async () => {
+      const payments = await Payment.find({
+        $or: [
+          { stripePaymentIntentId: paymentIntentId },
+          { stripeSessionId: paymentIntentId },
+          { stripeSessionId: `${paymentIntentId}:addon` },
+        ],
+      }).session(session)
+      if (payments.length === 0) {
+        result = { refunded: false }
+        return
+      }
+      const paymentIds = payments.map(p => String(p._id))
+      await Payment.updateMany(
+        { _id: { $in: payments.map(p => p._id) } },
+        { $set: { status: 'refunded' } },
+        { session },
+      )
+      await IssuedTicket.updateMany(
+        { paymentId: { $in: paymentIds } },
+        { $set: { status: 'cancelled' } },
+        { session },
+      )
+      await PaymentAttempt.updateMany(
+        { stripePaymentIntentId: paymentIntentId },
+        { $set: { status: 'cancelled' } },
+        { session },
+      )
+      result = { refunded: true, count: payments.length }
+    })
+  } finally {
+    await session.endSession()
+  }
+  return result
 }

@@ -2,6 +2,7 @@
 
 import type { Workshop } from '@/types/models'
 import { useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/ui/ToastProvider'
 import { registerForWorkshop } from '@/app/congres/workshops/actions'
 import { useMongoUser } from '@/hooks/useMongoUser'
@@ -22,7 +23,13 @@ function Spinner() {
   )
 }
 
-export function WorkshopRegistrationButton({ workshop, onOptimisticUpdate, isRegistered }: WorkshopRegistrationButtonProps) {
+export function WorkshopRegistrationButton({
+  workshop,
+  onRegistrationChange,
+  onOptimisticUpdate,
+  isRegistered,
+}: WorkshopRegistrationButtonProps) {
+  const router = useRouter()
   const { user: mongoUser, isLoading: isLoadingUser, error } = useMongoUser()
   const { globalRegistrationEnabled, registrationStartTime, registrationDeadline } = useAppSettings()
   const [isPending, startTransition] = useTransition()
@@ -43,7 +50,7 @@ export function WorkshopRegistrationButton({ workshop, onOptimisticUpdate, isReg
   // Show loading state while user data is loading
   if (isLoadingUser) {
     return (
-      <div className="w-full text-center py-2 px-4 bg-gray-100 text-gray-600 rounded-md border border-gray-300">
+      <div className="w-full text-center py-2 px-4 bg-muted text-muted-foreground rounded-md border border-border">
         <Spinner /> Se încarcă...
       </div>
     )
@@ -52,7 +59,7 @@ export function WorkshopRegistrationButton({ workshop, onOptimisticUpdate, isReg
   // Show error state if user data failed to load
   if (error) {
     return (
-      <div className="w-full text-center py-2 px-4 bg-red-100 text-red-600 rounded-md border border-red-300">
+      <div className="w-full text-center py-2 px-4 bg-destructive/10 text-destructive rounded-md border border-destructive/30">
         Eroare la încărcarea datelor utilizatorului
       </div>
     )
@@ -74,7 +81,7 @@ export function WorkshopRegistrationButton({ workshop, onOptimisticUpdate, isReg
   // Show "registrations closed" if before start time (affects ALL types, even if already registered)
   if (isBeforeStart) {
     return (
-      <div className="w-full text-center py-2 px-4 bg-gray-100 text-gray-600 rounded-md border border-gray-300">
+      <div className="w-full text-center py-2 px-4 bg-muted text-muted-foreground rounded-md border border-border">
         Înregistrările sunt închise
       </div>
     )
@@ -83,13 +90,13 @@ export function WorkshopRegistrationButton({ workshop, onOptimisticUpdate, isReg
   // Show closed message if deadline has passed (ONLY for workshops, affects everyone)
   if (isAfterDeadline) {
     return (
-      <div className="w-full text-center py-2 px-4 bg-destructive/10 text-destructive rounded-md border border-destructive">
+      <div className="w-full text-center py-2 px-4 bg-destructive/10 text-destructive rounded-md border border-destructive/30">
         Înregistrările la workshop-uri s-au încheiat
       </div>
     )
   }
 
-  async function handleSubmit(formData: FormData) {
+  async function handleRegistration(formData: FormData) {
     const action = formData.get('action') as string
     const willBeRegistered = action === 'register'
     const workshopId = String(workshop.id || workshop._id || '')
@@ -119,7 +126,10 @@ export function WorkshopRegistrationButton({ workshop, onOptimisticUpdate, isReg
           showToast('Te-ai înscris cu succes la workshop!', 'success')
         }
 
-        // No need to refresh - optimistic update already handled the UI
+        if (onRegistrationChange) {
+          await onRegistrationChange()
+        }
+        router.refresh()
 
       } catch (error) {
         // Revert optimistic update on error
@@ -138,14 +148,14 @@ export function WorkshopRegistrationButton({ workshop, onOptimisticUpdate, isReg
   // Global registration toggle (affects all workshop types)
   if (!globalRegistrationEnabled) {
     return (
-      <div className="w-full text-center py-2 px-4 bg-gray-100 text-gray-600 rounded-md border border-gray-300">
+      <div className="w-full text-center py-2 px-4 bg-muted text-muted-foreground rounded-md border border-border">
         Înregistrările sunt închise
       </div>
     )
   }
 
   return (
-    <form action={handleSubmit}>
+    <form action={handleRegistration}>
       <input type="hidden" name="workshopId" value={workshop._id?.toString()} />
       <input
         type="hidden"
@@ -155,9 +165,9 @@ export function WorkshopRegistrationButton({ workshop, onOptimisticUpdate, isReg
       <button
         type="submit"
         disabled={isPending || (isFull && !isRegistered)}
-        className={`w-full font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2 ${isPending ? 'bg-gray-400 text-white cursor-wait' :
+        className={`w-full font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2 ${isPending ? 'bg-muted text-muted-foreground border border-border cursor-wait' :
             isFull && !isRegistered
-              ? 'bg-gray-400 cursor-not-allowed text-white'
+              ? 'bg-muted text-muted-foreground border border-border cursor-not-allowed'
               : isRegistered
                 ? 'bg-destructive hover:bg-destructive/90 text-destructive-foreground'
                 : 'bg-primary hover:bg-primary/90 text-primary-foreground'

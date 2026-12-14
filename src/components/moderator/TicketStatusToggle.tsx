@@ -42,7 +42,15 @@ export default function TicketStatusToggle({ ticketId, initialStatus, allowed: i
           body: JSON.stringify({ ticketId, status: next }),
         })
         const data = await res.json()
-        if (!res.ok) throw new Error(data.error || 'Nu am putut actualiza biletul.')
+        if (!res.ok) {
+          if (data?.ticket && data?.entries) {
+            setStatus(data.ticket.status)
+            setAllowed(data.entries.allowed)
+            setUsed(data.entries.used)
+            router.refresh()
+          }
+          throw new Error(data.error || 'Nu am putut actualiza biletul.')
+        }
         setStatus(data.ticket.status)
         if (data.entries) {
           setAllowed(data.entries.allowed)

@@ -189,8 +189,9 @@ export async function duplicateProject(id: string): Promise<ProjectFormState> {
 export async function deleteProject(formData: FormData) {
   await requireAdmin()
 
-  const id = formData.get('id') as string
-  if (!id) throw new Error('Lipsește id-ul proiectului')
+  const id = formData.get('id')
+  if (typeof id !== 'string' || !id) throw new Error('Lipsește id-ul proiectului')
+  if (!isValidObjectId(id)) throw new Error('Identificator de proiect invalid')
 
   const doc = await Project.findById(id).lean<ProjectDoc>()
   if (!doc) throw new Error('Proiectul nu a fost găsit')

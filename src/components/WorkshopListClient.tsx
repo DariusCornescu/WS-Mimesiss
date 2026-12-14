@@ -210,7 +210,7 @@ export default function WorkshopListClient({ initialWorkshops }: WorkshopListCli
 							<div className="mt-6">
 								<Link
 									href={`/congres/workshops/${workshop._id || workshop.id || ''}`}
-									className="w-full block text-center bg-secondary hover:bg-primary/90 text-primary-foreground font-medium py-2 px-4 rounded-md transition duration-200"
+									className="w-full block text-center bg-secondary hover:bg-secondary/90 text-secondary-foreground font-medium py-2 px-4 rounded-md transition duration-200"
 								>
 									Vezi detalii
 								</Link>

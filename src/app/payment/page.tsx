@@ -11,6 +11,7 @@ import PaymentShell from '@/components/payments/PaymentShell';
 import { describeBucharestTime } from '@/lib/bucharest-time';
 import { missingPurchaseDetails, purchaseProfile } from '@/lib/registration-profile';
 import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder';
+import { getPublicTickets } from '@/app/payment/actions';
 
 export default async function PaymentPage() {
   const clerkUser = await currentUser();
@@ -41,6 +42,9 @@ export default async function PaymentPage() {
       0
     );
   }
+  const initialTickets = paymentsEnabled && purchaseProfile(user) && !(salesNotOpen && salesStart) && eventMode !== 'ball'
+    ? await getPublicTickets()
+    : undefined;
 
   return (
     <PaymentShell
@@ -87,7 +91,7 @@ export default async function PaymentPage() {
           alreadyPurchased={alreadyPurchasedBallTickets}
         />
       ) : (
-        <EnhancedTicketSelector />
+        <EnhancedTicketSelector initialTickets={initialTickets} />
       )}
     </PaymentShell>
   );

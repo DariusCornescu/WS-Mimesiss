@@ -1,11 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FaArrowLeft, FaCheck, FaMinus, FaPlus, FaTicketAlt, FaClock } from 'react-icons/fa';
 import { getPublicTickets } from '@/app/payment/actions';
-import type { Ticket as TicketType } from '@/types/models';
 import EmbeddedCheckout from './EmbeddedCheckout';
+
+export type PublicTicket = Awaited<ReturnType<typeof getPublicTickets>>[number];
+
+const filterBallTickets = (all: PublicTicket[]) =>
+  all.filter((t) => t.category === 'ball' && t.enabled !== false);
 
 interface BallTicketSelectorProps {
   ballMaxTicketsPerUser: number;
@@ -13,6 +17,7 @@ interface BallTicketSelectorProps {
   ballTicketAvailableTo?: string | null;
   /** How many ball tickets the user has already bought */
   alreadyPurchased?: number;
+  initialTickets?: PublicTicket[];
 }
 
 export default function BallTicketSelector({
@@ -20,12 +25,17 @@ export default function BallTicketSelector({
   ballTicketAvailableFrom,
   ballTicketAvailableTo,
   alreadyPurchased = 0,
+  initialTickets,
 }: BallTicketSelectorProps) {
   const router = useRouter();
-  const [selectedTicket, setSelectedTicket] = useState<TicketType | null>(null);
+  const [selectedTicket, setSelectedTicket] = useState<PublicTicket | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [showCheckout, setShowCheckout] = useState(false);
-  const [tickets, setTickets] = useState<TicketType[]>([]);
+  const [tickets, setTickets] = useState<PublicTicket[]>(() =>
+    initialTickets ? filterBallTickets(initialTickets) : []
+  );
+  const [ticketsLoading, setTicketsLoading] = useState(!initialTickets);
+  const [ticketsError, setTicketsError] = useState<string | null>(null);
 
   const remaining = ballMaxTicketsPerUser - alreadyPurchased;
 
@@ -38,13 +48,31 @@ export default function BallTicketSelector({
   const closed = availableTo && now > availableTo;
   const isOpen = !notYetOpen && !closed;
 
-  useEffect(() => {
-    getPublicTickets().then((all) => {
-      setTickets(all.filter((t) => t.category === 'ball' && t.enabled));
-    });
+  const loadTickets = useCallback(async () => {
+    setTicketsLoading(true);
+    setTicketsError(null);
+    try {
+      const all = await getPublicTickets();
+      setTickets(filterBallTickets(all));
+    } catch (error) {
+      console.error('Failed to load ball tickets:', error);
+      setTicketsError('Nu am putut încărca biletele de bal. Te rugăm să încerci din nou.');
+    } finally {
+      setTicketsLoading(false);
+    }
   }, []);
 
-  const handleSelectTicket = (ticket: TicketType) => {
+  useEffect(() => {
+    if (initialTickets) {
+      setTickets(filterBallTickets(initialTickets));
+      setTicketsLoading(false);
+      setTicketsError(null);
+      return;
+    }
+    void loadTickets();
+  }, [initialTickets, loadTickets]);
+
+  const handleSelectTicket = (ticket: PublicTicket) => {
     setSelectedTicket(ticket);
     setShowCheckout(true);
   };
@@ -157,8 +185,47 @@ export default function BallTicketSelector({
         </div>
       )}
 
+      {/* Loading state */}
+      {remaining > 0 && isOpen && ticketsLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          className="mx-auto grid max-w-2xl gap-5"
+        >
+          <div className="animate-pulse rounded-lg border border-border bg-card p-6 space-y-4">
+            <div className="h-6 w-1/2 rounded bg-muted" />
+            <div className="h-4 w-3/4 rounded bg-muted/70" />
+            <div className="h-8 w-28 rounded bg-muted" />
+            <div className="space-y-2 pt-2">
+              <div className="h-3 w-2/3 rounded bg-muted/60" />
+              <div className="h-3 w-1/2 rounded bg-muted/60" />
+            </div>
+            <div className="h-12 w-full rounded-lg bg-muted pt-4" />
+          </div>
+          <span className="sr-only">Se încarcă biletele de bal disponibile...</span>
+        </div>
+      )}
+
+      {/* Error state */}
+      {remaining > 0 && isOpen && !ticketsLoading && ticketsError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-center space-y-4"
+        >
+          <p className="text-sm font-medium text-destructive">{ticketsError}</p>
+          <button
+            type="button"
+            onClick={() => void loadTickets()}
+            className="inline-flex min-h-10 items-center justify-center rounded-lg border border-accent/50 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            Reîncearcă
+          </button>
+        </div>
+      )}
+
       {/* Ticket cards */}
-      {remaining > 0 && isOpen && tickets.length > 0 && (
+      {remaining > 0 && isOpen && !ticketsLoading && !ticketsError && tickets.length > 0 && (
         <div className="mx-auto grid max-w-2xl gap-5">
           {tickets.map((ticket) => (
             <article
@@ -223,7 +290,7 @@ export default function BallTicketSelector({
         </div>
       )}
 
-      {remaining > 0 && isOpen && tickets.length === 0 && (
+      {remaining > 0 && isOpen && !ticketsLoading && !ticketsError && tickets.length === 0 && (
         <div role="status" className="rounded-lg border border-border bg-muted/40 py-12 text-center text-muted-foreground">
           Nu există bilete de bal disponibile momentan.
         </div>

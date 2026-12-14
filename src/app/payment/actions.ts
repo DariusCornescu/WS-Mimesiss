@@ -3,8 +3,10 @@
 import { auth } from '@clerk/nextjs/server'
 import { Ticket as TicketType } from '@/types/models'
 import { Ticket } from '@/models'
+import { PaymentAttempt } from '@/models/PaymentAttempt'
 import connectDB from '@/lib/mongodb'
 import { ticketsTaken, remainingStock } from '@/lib/ticket-stock'
+import { releaseStaleHolds, STALE_HOLD_MS } from '@/lib/payment-attempts'
 import { holdsWorkshopTicket } from '@/lib/registration'
 
 /**
@@ -22,6 +24,28 @@ export async function getPublicTickets(): Promise<TicketType[]> {
   // Convert to plain objects to ensure serializability. The stock figures
   // stay server-side; buyers only learn whether a ticket is sold out.
   const plain = JSON.parse(JSON.stringify(tickets)) as TicketType[]
+
+  const limitedIds = plain
+    .filter(ticket => typeof ticket.maxQuantity === 'number')
+    .map(ticket => String(ticket._id))
+  if (limitedIds.length > 0) {
+    const staleCutoff = new Date(Date.now() - STALE_HOLD_MS)
+    const hasStale = await PaymentAttempt.exists({
+      $or: [{ ticketId: { $in: limitedIds } }, { addOnTicketId: { $in: limitedIds } }],
+      status: 'pending',
+      createdAt: { $lt: staleCutoff },
+    })
+    if (hasStale) {
+      for (const id of limitedIds) {
+        try {
+          await releaseStaleHolds(id)
+        } catch {
+          // Do not fail public ticket listing if Stripe is unconfigured or unavailable
+        }
+      }
+    }
+  }
+
   const taken = await ticketsTaken(plain.map(ticket => String(ticket._id)))
 
   // Add-ons are sold only next to a workshop ticket. The server enforces this

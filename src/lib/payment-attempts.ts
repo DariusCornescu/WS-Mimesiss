@@ -12,7 +12,8 @@ import { holdsWorkshopTicket } from '@/lib/registration'
 
 // An open checkout holds its tickets. Past this age the hold may be released
 // for another buyer, after Stripe confirms the payment can no longer succeed.
-const STALE_HOLD_MS = 30 * 60 * 1000
+export const STALE_HOLD_MS = 30 * 60 * 1000
+const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1000
 // Stripe refuses RON charges under 2.00 RON (amounts are in bani).
 const MIN_CARD_AMOUNT_BANI = 200
 
@@ -84,19 +85,30 @@ async function reserve(clerkId: string, ticketId: string, quantity: number, addO
     if (amount < MIN_CARD_AMOUNT_BANI) {
       throw new RequestError(400, 'Prețul este sub minimul de 2 RON acceptat la plata cu cardul. Contactează organizatorii.', 'amount_too_small')
     }
-    const pending = await PaymentAttempt.findOne({ clerkId, status: 'pending' }).session(session).lean() as PaymentAttemptRecord | null
+    let pending = await PaymentAttempt.findOne({ clerkId, status: 'pending' }).session(session).lean() as PaymentAttemptRecord | null
+    if (pending && !pending.stripePaymentIntentId && Date.now() - new Date(pending.createdAt).getTime() > IDEMPOTENCY_WINDOW_MS) {
+      await PaymentAttempt.updateOne(
+        { _id: pending._id, status: 'pending', stripePaymentIntentId: { $exists: false } },
+        { $set: { status: 'cancelled' } },
+        { session },
+      )
+      pending = null
+    }
     if (pending) {
       if (pending.ticketId === ticketId && pending.quantity === quantity && pending.amount === amount && (pending.addOnTicketId ?? '') === (addOnTicketId ?? '')) return pending
       throw new RequestError(409, 'Ai o plată începută. Anuleaz-o înainte de a schimba biletele.', 'payment_pending')
     }
     // These shared writes serialize every purchase of a limited ticket, so two
-    // buyers cannot both count the last unit as free.
+    // buyers cannot both count the last unit as free. Fast-fail before taking
+    // the write lock when a ticket is already sold out.
     const limits = [{ item: ticket, units: quantity, message: 'Biletele de acest tip s-au epuizat.' }]
     if (addOn) limits.push({ item: addOn.ticket, units: 1, message: 'Locurile pentru workshopul suplimentar s-au epuizat.' })
     for (const { item, units, message } of limits) {
       if (typeof item.maxQuantity !== 'number') continue
-      await Ticket.updateOne({ _id: item._id }, { $inc: { stockRevision: 1 } }, { session })
       const id = String(item._id)
+      const initialTaken = (await ticketsTaken([id], session)).get(id) ?? 0
+      if (initialTaken + units > item.maxQuantity) throw new RequestError(409, message, 'sold_out')
+      await Ticket.updateOne({ _id: item._id }, { $inc: { stockRevision: 1 } }, { session })
       const taken = (await ticketsTaken([id], session)).get(id) ?? 0
       if (taken + units > item.maxQuantity) throw new RequestError(409, message, 'sold_out')
     }
@@ -116,7 +128,7 @@ export async function intentForAttempt(attempt: PaymentAttemptRecord) {
   if (attempt.stripePaymentIntentId) return stripe.paymentIntents.retrieve(attempt.stripePaymentIntentId)
   // Stripe may prune idempotency keys after 24h. An uncertain old request needs
   // reconciliation; never risk creating a second charge after that boundary.
-  if (Date.now() - new Date(attempt.createdAt).getTime() > 23 * 60 * 60 * 1000) {
+  if (Date.now() - new Date(attempt.createdAt).getTime() > IDEMPOTENCY_WINDOW_MS) {
     throw new RequestError(409, 'Plata necesită verificare. Contactează organizatorii.', 'payment_review')
   }
   const intent = await stripe.paymentIntents.create({
@@ -176,14 +188,37 @@ export async function cancelPendingPayment(clerkId: string) {
 }
 
 /** Frees units held by checkouts abandoned long ago. Returns how many attempts were released. */
-async function releaseStaleHolds(ticketId: string) {
+export async function releaseStaleHolds(ticketId: string) {
   const stale = await PaymentAttempt.find({
     $or: [{ ticketId }, { addOnTicketId: ticketId }], status: 'pending', createdAt: { $lt: new Date(Date.now() - STALE_HOLD_MS) },
-  }).sort({ createdAt: 1 }).limit(20).lean<PaymentAttemptRecord[]>()
+  }).sort({ createdAt: 1 }).limit(10).lean<PaymentAttemptRecord[]>()
   let released = 0
   for (const attempt of stale) {
     // One attempt that Stripe refuses to cancel must not block the others.
-    try { if (await releaseAttempt(attempt)) released++ } catch { console.error('Stale payment hold could not be released') }
+    try {
+      if (!attempt.stripePaymentIntentId) {
+        const cancelled = await PaymentAttempt.findOneAndUpdate(
+          { _id: attempt._id, status: 'pending', stripePaymentIntentId: { $exists: false } },
+          { $set: { status: 'cancelled' } },
+        )
+        if (cancelled) {
+          released++
+          continue
+        }
+        const current = await PaymentAttempt.findById(attempt._id).lean() as PaymentAttemptRecord | null
+        if (!current || current.status !== 'pending' || !current.stripePaymentIntentId) continue
+        attempt.stripePaymentIntentId = current.stripePaymentIntentId
+      }
+      const intent = await stripe.paymentIntents.retrieve(attempt.stripePaymentIntentId)
+      if (!intent || intent.status === 'succeeded' || intent.status === 'processing') continue
+      if (intent.status !== 'canceled') {
+        await stripe.paymentIntents.cancel(intent.id)
+      }
+      await PaymentAttempt.updateOne({ _id: attempt._id, status: 'pending' }, { $set: { status: 'cancelled' } })
+      released++
+    } catch {
+      console.error('Stale payment hold could not be released')
+    }
   }
   return released
 }

@@ -9,26 +9,40 @@ import EmbeddedCheckout from './EmbeddedCheckout';
 
 const isAddOn = (ticket: TicketType) => (ticket.extraWorkshops ?? 0) > 0;
 
-export default function EnhancedTicketSelector() {
+const orderTickets = (allTickets: TicketType[]) => {
+	// Filter only enabled tickets; add-ons follow the tickets they extend
+	const enabledTickets = allTickets.filter(ticket => ticket.enabled !== false);
+	return [...enabledTickets.filter(ticket => !isAddOn(ticket)), ...enabledTickets.filter(isAddOn)];
+};
+
+interface EnhancedTicketSelectorProps {
+	initialTickets?: TicketType[];
+}
+
+export default function EnhancedTicketSelector({ initialTickets }: EnhancedTicketSelectorProps = {}) {
 	const router = useRouter();
 	const [selectedTicket, setSelectedTicket] = useState<TicketType | null>(null);
 	const [selectedAddOn, setSelectedAddOn] = useState<TicketType | null>(null);
 	const [addOnChosen, setAddOnChosen] = useState(false);
 	const [showCheckout, setShowCheckout] = useState(false);
-	const [tickets, setTickets] = useState<TicketType[]>([]);
+	const [tickets, setTickets] = useState<TicketType[]>(() =>
+		initialTickets ? orderTickets(initialTickets) : []
+	);
 
 
-	// Fetch tickets on component mount
+	// Fetch tickets on component mount when not preloaded on the server
 	useEffect(() => {
+		if (initialTickets) {
+			setTickets(orderTickets(initialTickets));
+			return;
+		}
 		const fetchTickets = async () => {
 			const allTickets = await getPublicTickets();
-			// Filter only enabled tickets; add-ons follow the tickets they extend
-			const enabledTickets = allTickets.filter(ticket => ticket.enabled !== false);
-			setTickets([...enabledTickets.filter(ticket => !isAddOn(ticket)), ...enabledTickets.filter(isAddOn)]);
+			setTickets(orderTickets(allTickets));
 		};
 
 		fetchTickets();
-	}, []);
+	}, [initialTickets]);
 
 	// Someone without a workshop ticket gets the add-on as an option on that
 	// ticket, paid together with it, instead of as a card of its own.

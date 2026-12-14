@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server'
+import type Stripe from 'stripe'
+import connectDB from '@/lib/mongodb'
+import { PaymentAttempt } from '@/models/PaymentAttempt'
 import { constructEvent } from '@/lib/stripe'
-import { fulfillPayment } from '@/lib/payment-fulfillment'
+import { fulfillPayment, PermanentFulfillmentError, refundPayment } from '@/lib/payment-fulfillment'
 
 export const runtime = 'nodejs'
 export async function POST(request: Request) {
   const signature = request.headers.get('stripe-signature')
   if (!signature) return NextResponse.json({ error: 'No signature' }, { status: 400 })
-  let event
+  let event: Stripe.Event
   try { event = constructEvent(await request.text(), signature) }
   catch { return NextResponse.json({ error: 'Invalid signature' }, { status: 400 }) }
   const keyMode = /^(?:sk|rk)_(test|live)_/.exec(process.env.STRIPE_SECRET_KEY ?? '')?.[1]
@@ -14,11 +17,43 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Wrong payment environment' }, { status: 400 })
   }
   try {
-    if (event.type === 'payment_intent.succeeded') await fulfillPayment(event.data.object)
+    if (event.type === 'payment_intent.succeeded') {
+      const intent = event.data.object as Stripe.PaymentIntent
+      try {
+        await fulfillPayment(intent)
+      } catch (error) {
+        if (error instanceof PermanentFulfillmentError && !intent.metadata?.attemptId && !intent.metadata?.ticketId) {
+          console.warn('Ignoring external payment intent without ticket metadata', {
+            eventId: event.id,
+            message: error.message,
+          })
+          return NextResponse.json({ received: true, ignored: true })
+        }
+        throw error
+      }
+    } else if (event.type === 'charge.refunded' || event.type === 'charge.dispute.created') {
+      const charge = event.data.object as { payment_intent?: string | Stripe.PaymentIntent | null }
+      const paymentIntentId = typeof charge.payment_intent === 'string'
+        ? charge.payment_intent
+        : charge.payment_intent?.id
+      if (paymentIntentId) {
+        await refundPayment(paymentIntentId)
+      }
+    } else if (event.type === 'payment_intent.canceled') {
+      const intent = event.data.object as Stripe.PaymentIntent
+      await connectDB()
+      await PaymentAttempt.updateMany(
+        { stripePaymentIntentId: intent.id, status: 'pending' },
+        { $set: { status: 'cancelled' } },
+      )
+    }
     return NextResponse.json({ received: true })
-  } catch {
+  } catch (error) {
     // Non-2xx asks Stripe to retry. No success until the transaction commits.
-    console.error('Payment fulfillment failed', { eventId: event.id })
+    console.error('Payment fulfillment failed', {
+      eventId: event.id,
+      message: error instanceof Error ? error.message : 'Unknown error',
+    })
     return NextResponse.json({ error: 'Processing failed' }, { status: 500 })
   }
 }

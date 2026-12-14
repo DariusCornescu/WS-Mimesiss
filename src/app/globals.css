@@ -215,7 +215,7 @@ ol.regulament-list > li::before {
   left: 0;
   top: 0;
   font-weight: 600;
-  color: hsl(var(--primary)); /* uses your primary color variable */
+  color: hsl(var(--accent));
 }
 
 .mimesiss-input {

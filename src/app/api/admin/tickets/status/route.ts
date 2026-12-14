@@ -26,7 +26,7 @@ export async function PATCH(req: NextRequest) {
     if (status !== 'used' && staff.role !== 'admin') return NextResponse.json({ error: 'Doar administratorul poate reactiva sau anula un bilet.' }, { status: 403 })
 
     const current = await IssuedTicket.findById(ticketId).lean()
-    if (!current) return NextResponse.json({ error: 'Biletul nu este activ sau a fost deja folosit.' }, { status: 409 })
+    if (!current) return NextResponse.json({ error: 'Biletul nu a fost găsit.' }, { status: 404 })
     const covered = (await workshopsForTickets([current])).get(String(current._id)) ?? { workshops: null, extraWorkshops: 0 }
     const allowed = ticketEntries(current, covered.workshops, covered.extraWorkshops).allowed
 
@@ -39,14 +39,28 @@ export async function PATCH(req: NextRequest) {
           { status: 'active', entriesUsed: { $exists: false } },
           { status: { $in: ['active', 'used'] }, entriesUsed: { $lt: allowed } },
         ] },
-        { $inc: { entriesUsed: 1 } },
+        {
+          $inc: { entriesUsed: 1 },
+          $set: { usedAt: new Date(), ...(staff.clerkId ? { usedBy: staff.clerkId } : {}) },
+        },
         { new: true }
       )
       if (!ticket) {
-        const error = current.status === 'cancelled' ? 'Biletul este anulat.'
-          : allowed > 1 ? 'Biletul nu mai are intrări disponibile.'
-          : 'Biletul nu este activ sau a fost deja folosit.'
-        return NextResponse.json({ error }, { status: 409 })
+        const latest = await IssuedTicket.findById(ticketId).lean() ?? current
+        const usedAtText = latest.usedAt
+          ? ` (validat la ${new Date(latest.usedAt).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' })})`
+          : ''
+        const error = latest.status === 'cancelled' ? 'Biletul este anulat.'
+          : allowed > 1 ? `Biletul nu mai are intrări disponibile${usedAtText}.`
+          : `Biletul nu este activ sau a fost deja folosit${usedAtText}.`
+        return NextResponse.json(
+          {
+            error,
+            ticket: latest,
+            entries: ticketEntries(latest, covered.workshops, covered.extraWorkshops),
+          },
+          { status: 409 }
+        )
       }
       const next = (ticket.entriesUsed ?? 0) >= allowed ? 'used' : 'active'
       if (ticket.status !== next) {
