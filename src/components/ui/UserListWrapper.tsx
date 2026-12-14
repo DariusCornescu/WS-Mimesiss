@@ -8,6 +8,7 @@ import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { FaDownload, FaSpinner } from 'react-icons/fa';
 import { BRAND } from '@/lib/brand';
+import { useToast } from '@/components/ui/ToastProvider';
 
 interface UserListWrapperProps {
   initialUsers: User[];
@@ -16,6 +17,7 @@ interface UserListWrapperProps {
 
 export default function UserListWrapper({ initialUsers, currentUserId }: UserListWrapperProps) {
   const [users, setUsers] = useState<User[]>(initialUsers);
+  const { showToast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // --- New State for ZIP Download ---
@@ -69,7 +71,7 @@ export default function UserListWrapper({ initialUsers, currentUserId }: UserLis
 
     } catch (error) {
       console.error('Error creating ZIP file:', error);
-      alert('A apărut o eroare la generarea arhivei ZIP.');
+      showToast('Arhiva cu coduri QR nu a putut fi generată. Încearcă din nou.', 'error');
     } finally {
       setIsZipping(false);
     }
@@ -87,61 +89,49 @@ export default function UserListWrapper({ initialUsers, currentUserId }: UserLis
       setUsers(updatedUsers);
     } catch (error) {
       console.error('Error refreshing users:', error);
+      showToast('Lista nu s-a putut actualiza. Reîncarcă pagina.', 'error');
     } finally {
       setIsRefreshing(false);
     }
-  }, []);
+  }, [showToast]);
 
-  // --- Return new layout (merged from server page) ---
   return (
     <div className="space-y-6">
-      <div className=" flex flex-col lg:flex-row justify-between items-center">
-        <h1 className="text-2xl font-bold text-foreground">
-          Gestionare utilizatori
-          
-        </h1>
-        <p className="text-muted-foreground">
-          Vizualizați și gestionați utilizatorii înregistrați
-        </p>
-
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Utilizatori</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Roluri, prezență și coduri QR pentru fiecare cont.</p>
+        </div>
         <button
-          type='button'
-          className='mimesiss-btn-primary text-sm'
+          type="button"
+          className="btn-secondary w-full sm:w-auto"
           onClick={downloadAllQRs}
           disabled={isZipping}
+          aria-busy={isZipping}
         >
           {isZipping ? (
-            <FaSpinner className="inline mr-2 h-4 w-4 animate-spin" />
+            <FaSpinner aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />
           ) : (
-            <FaDownload className="inline mr-2 h-4 w-4" />
+            <FaDownload aria-hidden="true" className="h-4 w-4" />
           )}
-          {isZipping ? 'Se generează...' : 'Descarcă toate QR-urile'}
+          {isZipping ? 'Se generează arhiva…' : 'Descarcă toate codurile QR'}
         </button>
-      </div>
+      </header>
 
-      <div className="bg-card border border-border rounded-lg">
-        <div className="px-6 py-4 border-b border-border">
-          <h2 className="text-lg font-semibold text-foreground">
-            Toți utilizatorii ({users.length})
-          </h2>
-        </div>
-
-        {/* This is the original content of your component */}
-        <div className="relative">
-          {isRefreshing && (
-            <div className="absolute inset-0 bg-background/50 flex items-center justify-center z-10 rounded-lg">
-              <div className="flex items-center space-x-2 bg-card px-4 py-2 rounded-lg border border-border shadow-sm">
-                <div className="animate-spin rounded-full h-4 w-4 border-2 border-primary border-t-transparent"></div>
-                <span className="text-sm text-muted-foreground">Se actualizează...</span>
-              </div>
-            </div>
-          )}
-          <UserList
-            users={users}
-            currentUserId={currentUserId}
-            onRefresh={handleRefresh}
-          />
-        </div>
+      <div className="relative" aria-busy={isRefreshing}>
+        {isRefreshing && (
+          <div className="absolute inset-0 z-10 flex items-start justify-center bg-background/60 pt-24">
+            <p role="status" className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm text-muted-foreground shadow-sm">
+              <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />
+              Se actualizează…
+            </p>
+          </div>
+        )}
+        <UserList
+          users={users}
+          currentUserId={currentUserId}
+          onRefresh={handleRefresh}
+        />
       </div>
     </div>
   );
