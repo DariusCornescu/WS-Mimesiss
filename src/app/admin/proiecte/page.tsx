@@ -36,7 +36,7 @@ export default async function AdminProiectePage({ searchParams }: { searchParams
         actions={(
           <Link
             href="/admin/proiecte/new"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-accent/50 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+            className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-accent/50 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
             <FaPlus aria-hidden="true" className="h-4 w-4" />
             Adaugă postare
