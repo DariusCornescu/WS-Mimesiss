@@ -559,3 +559,53 @@ test('a ticket cannot be reserved until the profile has a phone and an instituti
   await models.User.updateOne({ clerkId: 'buyer' }, { $set: { institution: 'UMF' } })
   await purchase.reservePayment('buyer', String(ticket._id), 1)
 })
+
+// Admin removal of a manual payment
+function paymentDeleteRoute() {
+  return load('src/app/api/admin/payments/delete/route.ts', {
+    'next/server': response, '@/lib/mongodb': connection, '@/models': models,
+    '@/lib/auth': { requireRole: async () => ({ role: 'admin' }), toAuthResponse: () => null },
+    '@/lib/validation': load('src/lib/validation.ts', { zod: zodModule }),
+  })
+}
+async function manualPayment(ticketOverrides = {}) {
+  const ticket = await product({ category: 'workshop', type: 'congres', ...ticketOverrides })
+  const payment = await models.Payment.create({ clerkId: 'buyer', stripeSessionId: 'manual_test_buyer', amount: 0, currency: 'RON', ticketId: String(ticket._id), ticketCategory: 'workshop', status: 'completed' })
+  await models.IssuedTicket.create({ ticketNumber: 1, clerkId: 'buyer', paymentId: String(payment._id), ticketTypeId: String(ticket._id), ticketTitle: 'Congres', ticketType: 'congres', category: 'workshop', pricePerTicket: 0 })
+  return payment
+}
+const deletePayment = (paymentId) => paymentDeleteRoute().DELETE({ json: async () => ({ paymentId }) })
+
+test('deleting a manual payment cancels its tickets instead of erasing them', async () => {
+  const payment = await manualPayment()
+  const result = await deletePayment(String(payment._id))
+  assert.equal(result.status, 200)
+  assert.equal(await models.Payment.countDocuments(), 0)
+  const tickets = await models.IssuedTicket.find({ paymentId: String(payment._id) }).lean()
+  assert.equal(tickets.length, 1)
+  assert.equal(tickets[0].status, 'cancelled')
+})
+test('a manual payment whose ticket was scanned at the door is kept', async () => {
+  const payment = await manualPayment()
+  await models.IssuedTicket.updateOne({ paymentId: String(payment._id) }, { $set: { entriesUsed: 1 } })
+  const result = await deletePayment(String(payment._id))
+  assert.equal(result.status, 409)
+  assert.match(result.body.error, /scanate/)
+  assert.equal(await models.Payment.countDocuments(), 1)
+})
+test('a manual workshop ticket with registrations is kept until they are released', async () => {
+  const payment = await manualPayment({ workshopAccess: true })
+  const workshop = await models.Workshop.create({ title: 'Atelier', description: 'Test', wsType: 'workshop', maxParticipants: 20 })
+  await models.Registration.create({ userId: 'buyer', workshopId: String(workshop._id) })
+  const result = await deletePayment(String(payment._id))
+  assert.equal(result.status, 409)
+  assert.match(result.body.error, /înscriere/)
+  assert.equal(await models.Payment.countDocuments(), 1)
+  assert.equal(await models.IssuedTicket.countDocuments({ status: 'active' }), 1)
+})
+test('a Stripe payment cannot be deleted from the admin', async () => {
+  const payment = await models.Payment.create({ clerkId: 'buyer', stripeSessionId: 'cs_live_x', stripePaymentIntentId: 'pi_live_x', amount: 2000, currency: 'RON', status: 'completed' })
+  const result = await deletePayment(String(payment._id))
+  assert.equal(result.status, 409)
+  assert.match(result.body.error, /Stripe/)
+})
