@@ -28,15 +28,15 @@ export default function CongressInfo({ salesOpen, editionTitle, activeTicket, pa
   return (
     <>
       <HeaderContent kicker="Congres · Informații" title={editionTitle ? `Informații ${editionTitle}` : 'Informații MIMESISS'} />
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
         {!editionTitle && <p className="archive-note">Arhivă · Informațiile de pe această pagină se referă la ediția MIMESISS 2025.</p>}
         {/* Registration Process */}
         <div className="mb-16">
-          <h2 className="text-3xl font-bold text-white mb-8 text-center">
+          <h2 className="text-2xl sm:text-3xl font-bold text-white mb-8 text-center">
             Cum să te înregistrezi
           </h2>
 
-          <div className="mimesiss-info-grid">
+          <div className="mimesiss-info-grid gap-4 sm:gap-8">
             {/* Step 1 */}
             <div className="mimesiss-info-card mimesiss-border-step-1">
               <div className="text-center">
@@ -111,13 +111,13 @@ export default function CongressInfo({ salesOpen, editionTitle, activeTicket, pa
 
         {/* Participation Types */}
         <div className="mb-16">
-          <h2 className="text-3xl font-bold text-white mb-8 text-center">
+          <h2 className="text-2xl sm:text-3xl font-bold text-white mb-8 text-center">
             Tipuri de Participare
           </h2>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Passive Participants */}
-            <div className="bg-card/80 rounded-lg shadow-lg p-8 border border-border/30">
+            <div className="bg-card/80 rounded-lg shadow-lg p-5 sm:p-8 border border-border/30">
               <div className="text-center mb-6">
                 <div className="bg-card/60 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4 border border-border/40">
                   <FaUserGraduate className="text-secondary text-3xl" />
@@ -151,7 +151,7 @@ export default function CongressInfo({ salesOpen, editionTitle, activeTicket, pa
             </div>
 
             {/* Active Participants */}
-            <div className="bg-card/80 rounded-lg shadow-lg p-8 border-2 border-primary relative">
+            <div className="bg-card/80 rounded-lg shadow-lg p-5 sm:p-8 border-2 border-primary relative">
               <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                 <span className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-sm font-semibold">
                   Recomandat
@@ -203,8 +203,8 @@ export default function CongressInfo({ salesOpen, editionTitle, activeTicket, pa
         </div>
 
         {/* Eligibility */}
-        <div className="bg-card/50 rounded-lg p-8 mb-16 border border-border">
-          <h2 className="text-3xl font-bold text-white mb-6 text-center">
+        <div className="bg-card/50 rounded-lg p-5 sm:p-8 mb-16 border border-border">
+          <h2 className="text-2xl sm:text-3xl font-bold text-white mb-6 text-center">
             Cine poate participa?
           </h2>
           <div className="max-w-3xl mx-auto">
@@ -226,10 +226,10 @@ export default function CongressInfo({ salesOpen, editionTitle, activeTicket, pa
 
         {/* CTA Section */}
         <div className="text-center">
-          <h2 className="text-3xl font-bold text-white mb-6">
+          <h2 className="text-2xl sm:text-3xl font-bold text-white mb-6">
             {canBuy ? 'Gata să te înregistrezi?' : 'Urmărește următoarea ediție'}
           </h2>
-          <p className="text-xl text-gray-300 mb-8">
+          <p className="text-lg sm:text-xl text-gray-300 mb-8">
             {canBuy
               ? 'Alătură-te celei mai importante conferințe medico-militare pentru studenți!'
               : 'Înscrierile pentru următoarea ediție vor fi anunțate pe site.'}
