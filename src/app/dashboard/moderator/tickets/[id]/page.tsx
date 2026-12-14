@@ -121,6 +121,7 @@ export default async function ModeratorTicketDetailPage({
                 day: 'numeric',
                 month: 'long',
                 year: 'numeric',
+                timeZone: 'Europe/Bucharest',
               })}
             </span>
           </div>
@@ -135,6 +136,7 @@ export default async function ModeratorTicketDetailPage({
                   year: 'numeric',
                   hour: '2-digit',
                   minute: '2-digit',
+                  timeZone: 'Europe/Bucharest',
                 })}
               </span>
             </div>
@@ -151,7 +153,9 @@ export default async function ModeratorTicketDetailPage({
                 ? 'Toate intrările acestui bilet au fost folosite. Un administrator poate anula ultima intrare dacă a fost o greșeală.'
                 : 'Confirmați câte o intrare la fiecare workshop. Biletul nu mai poate fi folosit după ultima intrare.'
               : full
-              ? 'Biletul a fost deja marcat ca folosit. Puteți reactiva dacă a fost o greșeală.'
+              ? staff.role === 'admin'
+                ? 'Biletul a fost deja marcat ca folosit. Puteți anula validarea dacă a fost o greșeală.'
+                : 'Biletul a fost deja marcat ca folosit. Un administrator poate reactiva biletul dacă a fost o greșeală.'
               : 'Marchați biletul ca folosit la intrarea participantului.'}
           </p>
           <TicketStatusToggle canReactivate={staff.role === 'admin'}
@@ -169,6 +173,10 @@ export default async function ModeratorTicketDetailPage({
           <p className="text-center text-sm text-destructive">Acest bilet a fost anulat și nu este valid.</p>
         </div>
       )}
+
+      <Link href="/dashboard/moderator/scan" className="mimesiss-btn-secondary text-sm">
+        Scanează următorul
+      </Link>
     </div>
   )
 }
