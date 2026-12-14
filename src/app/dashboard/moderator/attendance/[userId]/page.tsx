@@ -9,7 +9,7 @@ import { requireRoleOrRedirect } from '@/lib/auth';
 export default async function AttendancePage({ params }: { params: Promise<{ userId: string }> }) {
 	const { userId } = await params;
 
-	await requireRoleOrRedirect('admin', 'moderator');
+	const staff = await requireRoleOrRedirect('admin', 'moderator');
 
 	// Fetch user data from database
 	const user = await getUser(userId);
@@ -128,6 +128,7 @@ export default async function AttendancePage({ params }: { params: Promise<{ use
 										userId={userId}
 										initialStatus={registration.attendance.confirmed}
 										confirmedAt={registration.attendance.confirmedAt?.toString()}
+										canRevoke={staff.role === 'admin'}
 									/>
 								</div>
 							</div>

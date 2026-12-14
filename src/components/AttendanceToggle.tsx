@@ -8,13 +8,16 @@ interface AttendanceToggleProps {
   userId: string;
   initialStatus: boolean;
   confirmedAt?: string;
+  /** Only admins may undo a confirmed attendance; the API enforces it too. */
+  canRevoke?: boolean;
 }
 
 export default function AttendanceToggle({ 
   registrationId,
   userId,
   initialStatus,
-  confirmedAt
+  confirmedAt,
+  canRevoke = false
 }: AttendanceToggleProps) {
   const [confirmed, setConfirmed] = useState(initialStatus);
   const [updating, setUpdating] = useState(false);
@@ -42,14 +45,14 @@ export default function AttendanceToggle({
         body: JSON.stringify({ registrationId, confirmed: !confirmed }),
       });
 
-      if (!response.ok) throw new Error('Failed to update attendance');
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Eroare la actualizarea prezenței');
 
-      const result = await response.json();
       setConfirmed(!confirmed);
       showToast(result.message, 'success');
       
     } catch (error) {
-      showToast('Eroare la actualizarea prezenței', 'error');
+      showToast(error instanceof Error ? error.message : 'Eroare la actualizarea prezenței', 'error');
 	  console.error('Error updating attendance:', error);
     } finally {
       setUpdating(false);
@@ -79,6 +82,9 @@ export default function AttendanceToggle({
           </span>
         </div>
         
+        {confirmed && !canRevoke ? (
+          <span className="text-xs text-muted-foreground">Doar un administrator poate anula prezența.</span>
+        ) : (
         <button
           type='button'
           onClick={toggleAttendance}
@@ -100,6 +106,7 @@ export default function AttendanceToggle({
             'Confirmă Prezența'
           )}
         </button>
+        )}
       </div>
       
       {confirmed && confirmedAt && (
