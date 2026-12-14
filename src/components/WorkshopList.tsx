@@ -1,4 +1,4 @@
-import { getAllWorkshops, getIsRegisteredForWorkshop } from '@/app/congres/workshops/actions';
+import { getAllWorkshops, getMyRegisteredWorkshopIds } from '@/app/congres/workshops/actions';
 import type { Workshop } from '@/types/models';
 import WorkshopListClient from './WorkshopListClient';
 
@@ -22,18 +22,13 @@ export default async function WorkshopList({ workshopVisibleToPublic }: Workshop
 
   const workshops = await getAllWorkshops();
 
-  // Resolve registration status for each workshop in parallel
-  const extendedWorkshops: ExtendedWorkshop[] = await Promise.all(
-    workshops.map(async (w) => {
-      const workshopId = w._id?.toString();
-      if (!isString(workshopId)) {
-        // Handle the case where workshopId is not a string, for example by skipping the workshop
-        return null;
-      }
-      const isRegistered = await getIsRegisteredForWorkshop(workshopId);
-      return { ...w, isRegistered };
-    })
-  ).then(results => results.filter(Boolean) as ExtendedWorkshop[]);
+  // One auth lookup and one query for the viewer's registrations.
+  const workshopIds = workshops.map(w => w._id?.toString()).filter(isString);
+  const registered = await getMyRegisteredWorkshopIds(workshopIds);
+  const extendedWorkshops: ExtendedWorkshop[] = workshops.flatMap(w => {
+    const workshopId = w._id?.toString();
+    return isString(workshopId) ? [{ ...w, isRegistered: registered.has(workshopId) }] : [];
+  });
 
   if (extendedWorkshops.length === 0) {
     return (

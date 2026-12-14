@@ -221,33 +221,39 @@ export async function getIsRegisteredForWorkshop( workshopId: string): Promise<b
   }
 }
 
+/** The viewer's registrations among `workshopIds`, in one auth lookup and one query. */
+export async function getMyRegisteredWorkshopIds(workshopIds: string[]): Promise<Set<string>> {
+  const clerkUser = await currentUser()
+  if (!clerkUser || workshopIds.length === 0) return new Set()
+  await connectDB()
+  const registrations = await Registration.find({ userId: clerkUser.id, workshopId: { $in: workshopIds } })
+    .select('workshopId').lean<{ workshopId: string }[]>()
+  return new Set(registrations.map(registration => registration.workshopId))
+}
+
+/** Throws on a database error so the route shows an error state, not an empty list. */
 export async function getAllWorkshops(): Promise<WorkshopType[]> {
   await connectDB()
 
-  try {
-    const activeEdition = await getActiveEdition()
+  const activeEdition = await getActiveEdition()
 
-    // No active edition = between editions: the public listing is empty
-    // by design (WorkshopList renders its empty state).
-    if (!activeEdition) {
-      return []
-    }
-
-    // Use lean() for better performance and select only needed fields
-    const workshops = await Workshop
-      .find({ status: 'active', editionId: activeEdition._id })
-      .select('title description date time location maxParticipants currentParticipants instructor status wsType url createdAt updatedAt')
-      .sort({ date: 1 })
-      .lean()
-      
-    // Convert MongoDB _id to string
-    return workshops.map(w => ({
-      ...w,
-      _id: w._id?.toString(),
-      id: w._id?.toString(),
-    })) as unknown as WorkshopType[]
-  } catch (error) {
-    console.error('Error fetching workshops:', error)
+  // No active edition = between editions: the public listing is empty
+  // by design (WorkshopList renders its empty state).
+  if (!activeEdition) {
     return []
   }
+
+  // Use lean() for better performance and select only needed fields
+  const workshops = await Workshop
+    .find({ status: 'active', editionId: activeEdition._id })
+    .select('title description date time location maxParticipants currentParticipants instructor status wsType url createdAt updatedAt')
+    .sort({ date: 1 })
+    .lean()
+    
+  // Convert MongoDB _id to string
+  return workshops.map(w => ({
+    ...w,
+    _id: w._id?.toString(),
+    id: w._id?.toString(),
+  })) as unknown as WorkshopType[]
 }
