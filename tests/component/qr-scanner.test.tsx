@@ -177,7 +177,7 @@ describe('QRScanner', () => {
   it('warns when the ticket was already used and shows the last validation', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json(ticket({
       status: 'used',
-      usedAt: '2026-12-12T08:05:00.000Z',
+      usedAt: '2020-12-12T08:05:00.000Z',
       entries: { allowed: 1, used: 1, remaining: 0, extraWorkshops: 0 },
     })))
     detect.mockResolvedValue([{ rawValue: TICKET_URL }])
@@ -207,7 +207,7 @@ describe('QRScanner', () => {
       .mockResolvedValueOnce(json(ticket()))
       .mockResolvedValueOnce(json({
         error: 'Biletul nu este activ sau a fost deja folosit (validat la 10:05).',
-        ticket: { status: 'used', usedAt: '2026-12-12T08:05:00.000Z' },
+        ticket: { status: 'used', usedAt: '2020-12-12T08:05:00.000Z' },
         entries: { allowed: 1, used: 1, remaining: 0, extraWorkshops: 0 },
       }, 409))
     detect.mockResolvedValue([{ rawValue: TICKET_URL }])
