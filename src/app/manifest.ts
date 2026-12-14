@@ -6,6 +6,6 @@ export default function webManifest(): MetadataRoute.Manifest {
   return {
     ...manifest,
     background_color: BRAND.background,
-    theme_color: BRAND.primary,
+    theme_color: BRAND.header,
   } as MetadataRoute.Manifest
 }

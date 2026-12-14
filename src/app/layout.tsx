@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import AuthBoundary from '@/components/auth/AuthBoundary';
 import { SpeedInsights } from '@vercel/speed-insights/next';
@@ -11,6 +11,7 @@ import Footer from "@/components/ui/Footer";
 import { AppSettingsProvider } from '@/contexts/AppSettingsContext';
 import { getAppSettings } from '@/lib/settings';
 import PublicSurface from '@/components/asociatie/PublicSurface';
+import { BRAND } from '@/lib/brand';
 
 const inter = Inter({
   variable: "--font-inter",
@@ -113,6 +114,14 @@ export const metadata: Metadata = {
     "event-type": "Medical Conference",
     "target-audience": "Medical Students",
   },
+};
+
+// The browser bar matches the burgundy header, and `cover` lets the
+// env(safe-area-inset-*) paddings in the header and stories take effect.
+export const viewport: Viewport = {
+  themeColor: BRAND.header,
+  viewportFit: 'cover',
+  colorScheme: 'dark',
 };
 
 export default async function RootLayout({
