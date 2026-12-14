@@ -4,7 +4,8 @@ import PaymentShell from '@/components/payments/PaymentShell';
 export default function PaymentCancelPage() {
   return (
     <PaymentShell
-      eyebrow="ASMM · STAREA PLĂȚII"
+      layout="centered"
+      eyebrow="ASMM · Starea plății"
       title="Plata a fost oprită"
       description="Poți relua selecția biletului oricând, fără să pierzi accesul la cont."
     >
