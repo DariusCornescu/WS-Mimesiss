@@ -3,7 +3,6 @@
 import { useSignIn, useSignUp } from '@clerk/nextjs'
 import { useState } from 'react'
 import { FcGoogle } from 'react-icons/fc'
-import styles from './auth.module.css'
 import { completeProfileUrl, withReturnTo } from '@/lib/return-to'
 
 export default function GoogleButton({ mode, returnTo = null, disabled = false, onError, onBusyChange }: {
@@ -39,7 +38,7 @@ export default function GoogleButton({ mode, returnTo = null, disabled = false, 
     }
   }
 
-  return <button type="button" className={styles.google} onClick={connect} disabled={disabled || !isLoaded || busy} aria-busy={busy}>
-    <FcGoogle aria-hidden="true" />{busy ? 'Se deschide Google…' : 'Continuă cu Google'}
+  return <button type="button" className="btn-secondary w-full" onClick={connect} disabled={disabled || !isLoaded || busy} aria-busy={busy}>
+    <FcGoogle aria-hidden="true" className="h-5 w-5" />{busy ? 'Se deschide Google…' : 'Continuă cu Google'}
   </button>
 }
