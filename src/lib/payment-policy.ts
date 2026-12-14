@@ -16,7 +16,8 @@ export function purchasePolicy(ticket: { enabled: boolean; category: string; pri
     if (settings.ticketSalesStartTime && now < Date.parse(settings.ticketSalesStartTime)) {
       throw new RequestError(403, 'Vânzarea biletelor nu este deschisă.')
     }
-    if (quantity !== 1 || purchased > 0) throw new RequestError(409, 'Poți cumpăra un singur bilet de acest tip.')
+    if (purchased > 0) throw new RequestError(409, 'Poți cumpăra un singur bilet de acest tip.', 'already_owned')
+    if (quantity !== 1) throw new RequestError(409, 'Poți cumpăra un singur bilet de acest tip.')
   }
   const amount = Math.round(ticket.price * 100) * quantity
   if (!Number.isSafeInteger(amount) || amount < 1 || amount > 99999999) throw new RequestError(400, 'Preț invalid.')

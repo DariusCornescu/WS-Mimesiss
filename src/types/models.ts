@@ -117,6 +117,7 @@ export interface Ticket {
   requiresBaseTicket?: boolean; // Add-on the current visitor cannot buy yet (payment page only)
   sold?: number; // Paid or held units (admin views only)
   soldOut?: boolean; // No units left to buy
+  owned?: boolean; // The current visitor already paid for this ticket type (payment page only)
   createdAt?: Date;
   updatedAt?: Date;
 }

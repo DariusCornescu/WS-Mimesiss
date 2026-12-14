@@ -2,7 +2,7 @@
 
 import { auth } from '@clerk/nextjs/server'
 import { Ticket as TicketType } from '@/types/models'
-import { Ticket } from '@/models'
+import { Payment, Ticket } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { ticketsTaken, remainingStock } from '@/lib/ticket-stock'
 import { holdsWorkshopTicket } from '@/lib/registration'
@@ -28,17 +28,28 @@ export async function getPublicTickets(): Promise<TicketType[]> {
   // reserving a ticket releases them (see reservePayment).
   const taken = await ticketsTaken(plain.map(ticket => String(ticket._id)), undefined, { activeHoldsOnly: true })
 
+  const { userId } = await auth()
+
   // Add-ons are sold only next to a workshop ticket. The server enforces this
   // again when the payment is reserved; here it only shapes the button.
   let canBuyAddOns = false
-  if (plain.some(ticket => (ticket.extraWorkshops ?? 0) > 0)) {
-    const { userId } = await auth()
-    canBuyAddOns = userId ? await holdsWorkshopTicket(userId) : false
+  if (userId && plain.some(ticket => (ticket.extraWorkshops ?? 0) > 0)) {
+    canBuyAddOns = await holdsWorkshopTicket(userId)
+  }
+
+  // Congress tickets sell once per type (see purchasePolicy), so the visitor
+  // sees which ones they already hold instead of a purchase that will fail.
+  const congressTypes = plain.filter(ticket => ticket.category !== 'ball').map(ticket => ticket.type)
+  const ownedTypes = new Set<string>()
+  if (userId && congressTypes.length > 0) {
+    const owned = await Payment.find({ clerkId: userId, status: 'completed', ticketType: { $in: congressTypes } }).select('ticketType').lean()
+    for (const payment of owned) if (payment.ticketType) ownedTypes.add(payment.ticketType)
   }
 
   return plain.map(({ maxQuantity, ...ticket }) => ({
     ...ticket,
     soldOut: remainingStock(maxQuantity, taken.get(String(ticket._id)) ?? 0) === 0,
     requiresBaseTicket: (ticket.extraWorkshops ?? 0) > 0 && !canBuyAddOns,
+    owned: ticket.category !== 'ball' && ownedTypes.has(ticket.type),
   }))
 }
