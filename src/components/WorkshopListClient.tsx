@@ -46,7 +46,8 @@ export default function WorkshopListClient({ initialWorkshops }: WorkshopListCli
 
 			const typeMatch = selectedType === FILTER_TYPE.ALL || w.wsType === selectedType;
 
-			const availableMatch = !showAvailable || (w.maxParticipants - w.currentParticipants) > 0;
+			// Conferences have no seat cap, so they always count as available.
+			const availableMatch = !showAvailable || w.wsType === 'conferinta' || (w.maxParticipants - w.currentParticipants) > 0;
 
 			const registrationMatch = !showMyRegistrations || w.isRegistered;
 
