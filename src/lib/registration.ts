@@ -1,6 +1,6 @@
 import mongoose, { Types } from 'mongoose'
 import connectDB from '@/lib/mongodb'
-import { Workshop, Registration, User, Ticket, Payment, IssuedTicket } from '@/models'
+import { Workshop, Registration, User, Ticket, Payment, IssuedTicket, Edition } from '@/models'
 
 export type RegisterResult =
   | { ok: true }
@@ -92,6 +92,49 @@ export async function holdsWorkshopTicket(userId: string, session: Session = nul
 /** Extra workshop places bought as add-ons, counted only next to a workshop ticket. */
 async function extraWorkshopPlaces(userId: string, session: Session) {
   return (await workshopEntitlements([userId], session)).get(userId)?.extraPlaces ?? 0
+}
+
+/**
+ * Drops the workshop places a participant no longer pays for and frees their
+ * seats. Runs inside the caller's transaction (a refund), after the purchase
+ * was marked refunded, so the entitlement read here is the one that remains.
+ * Without a ticket every place goes; with a ticket but a lost add-on only the
+ * places above the limit go, newest first. Only active workshops of the active
+ * edition are touched, and confirmed attendance is never undone.
+ * Returns the ids of the workshops that were released.
+ */
+export async function releaseUnentitledRegistrations(userId: string, session: mongoose.ClientSession): Promise<string[]> {
+  const edition = await Edition.findOne({ status: 'active' }).sort({ year: -1 })
+    .session(session).select('_id').lean() as { _id: Types.ObjectId } | null
+  if (!edition) return []
+  const registrations = await Registration.find({ userId }).session(session)
+    .select('_id workshopId attendance createdAt').sort({ createdAt: -1, _id: -1 })
+    .lean() as { _id: Types.ObjectId; workshopId: string; attendance?: { confirmed?: boolean } }[]
+  const ids = registrations.map(reg => reg.workshopId).filter(id => Types.ObjectId.isValid(id))
+  if (ids.length === 0) return []
+  const current = await Workshop.find({ _id: { $in: ids }, wsType: 'workshop', status: 'active', editionId: edition._id })
+    .session(session).select('_id').lean()
+  const currentIds = new Set(current.map(workshop => String(workshop._id)))
+  const held = registrations.filter(reg => currentIds.has(reg.workshopId))
+  const entitlement = (await workshopEntitlements([userId], session)).get(userId)
+  const limit = entitlement?.holdsTicket ? MAX_WORKSHOPS_PER_USER + entitlement.extraPlaces : 0
+  let excess = held.length - limit
+  if (excess <= 0) return []
+  const released: typeof held = []
+  for (const reg of held) {
+    if (excess === 0) break
+    if (reg.attendance?.confirmed) continue
+    released.push(reg)
+    excess--
+  }
+  if (released.length === 0) return []
+  // Same lock as registration, so a refund and a new choice cannot interleave.
+  await User.updateOne({ clerkId: userId }, { $inc: { registrationRevision: 1 } }, { session })
+  await Registration.deleteMany({ _id: { $in: released.map(reg => reg._id) } }, { session })
+  for (const reg of released) {
+    await Workshop.updateOne({ _id: reg.workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
+  }
+  return released.map(reg => reg.workshopId)
 }
 
 /** Serialize each user's registrations and commit seat/count changes together. */
