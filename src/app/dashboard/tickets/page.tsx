@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import { syncUserWithDatabase } from '@/lib/auth';
 import connectDB from '@/lib/mongodb';
 import { IssuedTicket, Payment, Ticket } from '@/models';
+import { PaymentAttempt, type PaymentAttemptRecord } from '@/models/PaymentAttempt';
+import PaymentStatusRefresh from '@/components/payments/PaymentStatusRefresh';
 import { FaTicketAlt, FaCheck, FaTimes, FaCalendar } from 'react-icons/fa';
 import type { User as UserType } from '@/types/models';
 import Link from 'next/link';
@@ -46,6 +48,22 @@ export default async function MyTicketsPage() {
   workshopPayments.sort((a, b) => isAddOnPayment(a) - isAddOnPayment(b));
 
   const ballCount = issuedTickets.filter((t) => t.category === 'ball').length;
+
+  // A payment Stripe has taken but the tickets are not issued yet (the webhook
+  // or fulfilment lags). The page must say so instead of inviting a second
+  // purchase. An open checkout the buyer never paid does not count.
+  let confirmingIntentId: string | null = null;
+  const openAttempt = await PaymentAttempt.findOne({ clerkId: user.clerkId, status: 'pending', stripePaymentIntentId: { $exists: true } })
+    .select('stripePaymentIntentId').lean() as Pick<PaymentAttemptRecord, 'stripePaymentIntentId'> | null;
+  if (openAttempt?.stripePaymentIntentId && process.env.STRIPE_SECRET_KEY) {
+    try {
+      const { stripe } = await import('@/lib/stripe');
+      const intent = await stripe.paymentIntents.retrieve(openAttempt.stripePaymentIntentId);
+      if (intent.status === 'processing' || intent.status === 'succeeded') confirmingIntentId = intent.id;
+    } catch {
+      // Without Stripe the page still lists the tickets already issued.
+    }
+  }
   // What each ticket covers (workshops, add-on) and the entries left on it.
   const entriesByTicket = await entriesForTickets(issuedTickets);
 
@@ -69,7 +87,27 @@ export default async function MyTicketsPage() {
 
       {appSettings.paymentsEnabled && <ProfilePurchaseReminder missing={missingPurchaseDetails(user)} />}
 
-      {issuedTickets.length === 0 && workshopPayments.length === 0 && (
+      {confirmingIntentId && (
+        <div role="status" className="mimesiss-section-card space-y-4 p-5">
+          <div>
+            <h3 className="text-lg font-medium text-foreground">Plata ta este în curs de confirmare</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              Biletul apare aici imediat ce procesatorul de plată confirmă plata. Nu începe o a doua plată.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <PaymentStatusRefresh />
+            <Link
+              href={`/payment/success?payment_intent=${encodeURIComponent(confirmingIntentId)}`}
+              className="flex min-h-12 items-center justify-center rounded-lg border border-border bg-background px-4 py-3 font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              Vezi starea plății
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {!confirmingIntentId && issuedTickets.length === 0 && workshopPayments.length === 0 && (
         <div className="text-center py-16 mimesiss-section-card">
           <FaTicketAlt className="mx-auto h-12 w-12 text-muted-foreground mb-3" />
           <h3 className="text-lg font-medium text-foreground">Nu ai bilete achiziționate</h3>
