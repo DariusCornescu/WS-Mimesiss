@@ -95,9 +95,9 @@ export default async function DashboardPage() {
           <div className="mimesiss-card p-4">
             <h4 className="font-semibold text-foreground mb-2">Cum funcționează?</h4>
             <ul className="text-sm text-muted-foreground space-y-1">
-              <li>• Codul apare după ce ai un bilet sau o înscriere</li>
-              <li>• Organizatorii îl scanează la intrare</li>
-              <li>• Prezența ta este confirmată automat</li>
+              <li>• La intrarea la eveniment arăți codul QR al biletului, din Biletele mele</li>
+              <li>• Codul personal de aici confirmă prezența la workshopuri</li>
+              <li>• Apare după ce te înscrii la un workshop sau la o conferință</li>
             </ul>
           </div>
           <div className="mimesiss-card p-4">
@@ -131,6 +131,10 @@ export default async function DashboardPage() {
             Acțiuni rapide
           </h3>
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Link href="/dashboard/tickets" className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-primary-foreground bg-primary hover:bg-primary/90">
+              <FaTicketAlt className="mr-2 h-4 w-4" />
+              Biletele mele
+            </Link>
             {!isBallMode && (
               <Link href="/congres/workshops"
                 className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-primary-foreground bg-primary hover:bg-primary/90"
