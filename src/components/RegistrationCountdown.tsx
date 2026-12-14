@@ -92,10 +92,6 @@ export default function RegistrationCountdown({ startTime, deadline, renderedAt 
             </div>
           </div>
         </div>
-        
-        <p className="text-muted-foreground text-center mt-4 text-sm">
-          Conferințele rămân deschise pentru înregistrare în orice moment.
-        </p>
       </div>
     );
   }
