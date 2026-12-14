@@ -8,6 +8,7 @@ import PaymentResult from '@/components/payments/PaymentResult'
 import PaymentShell from '@/components/payments/PaymentShell'
 import { fulfillPayment } from '@/lib/payment-fulfillment'
 import { getAppSettings } from '@/lib/settings'
+import { getActiveEdition } from '@/lib/editions'
 import { stripe } from '@/lib/stripe'
 import { workshopChoiceOpen } from '@/lib/workshop-choice'
 
@@ -74,7 +75,7 @@ export default async function PaymentSuccessPage({ searchParams }: { searchParam
     }
   }
 
-  const choiceOpen = workshopTicket && workshopChoiceOpen(await getAppSettings())
+  const choiceOpen = workshopTicket && workshopChoiceOpen(await getAppSettings(), Boolean(await getActiveEdition()))
   const workshopNote = !workshopTicket
     ? 'Îl poți deschide oricând din secțiunea „Biletele mele”.'
     : (withAddOn ? 'Ai inclus și un workshop în plus, deci vei putea alege 3 workshopuri. ' : '')
