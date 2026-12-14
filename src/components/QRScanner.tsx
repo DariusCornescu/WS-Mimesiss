@@ -305,8 +305,11 @@ export default function QRScanner({ todayCount = null }: QRScannerProps) {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
       } catch (err) {
-        console.error('Camera error:', err)
-        if (!cancelled) fail(cameraErrorMessage((err as { name?: string })?.name))
+        const name = (err as { name?: string })?.name
+        // A refused or missing camera is an expected state with its own UI.
+        if (name === 'NotAllowedError' || name === 'NotFoundError') console.warn('Camera unavailable:', name)
+        else console.error('Camera error:', err)
+        if (!cancelled) fail(cameraErrorMessage(name))
         return
       }
       if (cancelled) {
