@@ -9,6 +9,7 @@ import { IssuedTicket, Payment, Registration } from '@/models'
 import PageIntro from '@/components/ui/PageIntro'
 import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder'
 import { missingPurchaseDetails } from '@/lib/registration-profile'
+import { roleLabel, userTypeLabel } from '@/lib/dashboard-display'
 
 /**
  * The attendance QR identifies a person, so it is only generated once there is
@@ -94,12 +95,18 @@ export default async function DashboardPage() {
             <div className="text-sm space-y-2">
               <div>
                 <span className="text-muted-foreground">Tip utilizator:</span>
-                <span className="ml-2 font-medium text-foreground">{user.userType}</span>
+                {userTypeLabel(user.userType) ? (
+                  <span className="ml-2 font-medium text-foreground">{userTypeLabel(user.userType)}</span>
+                ) : (
+                  <Link href="/dashboard/profile" className="ml-2 font-medium text-accent underline-offset-4 hover:underline">
+                    Necompletat
+                  </Link>
+                )}
               </div>
               <div>
                 <span className="text-muted-foreground">Rol:</span>
                 <span className="ml-2 font-medium text-foreground">
-                  {user.role === 'admin' ? 'Administrator' : 'Utilizator'}
+                  {roleLabel(user.role)}
                 </span>
               </div>
             </div>
