@@ -116,16 +116,19 @@ export async function getMyRegistrations(): Promise<registrationsWithWorkshops[]
 
   await connectDB()
 
-  try {
-    // Optimized: Use aggregation with $lookup to join in one query
-    const registrationsWithWorkshops = await Registration.aggregate([
+  // Errors propagate to the dashboard error boundary: swallowing them made a
+  // registered user see "no registrations" and register again.
+  // Optimized: Use aggregation with $lookup to join in one query
+  const registrationsWithWorkshops = await Registration.aggregate([
       {
         $match: { userId }
       },
       {
         // Convert workshopId string to ObjectId for the lookup
         $addFields: {
-          workshopObjectId: { $toObjectId: '$workshopId' }
+          // $convert rather than $toObjectId: one malformed id must not
+          // abort the whole pipeline.
+          workshopObjectId: { $convert: { input: '$workshopId', to: 'objectId', onError: null, onNull: null } }
         }
       },
       {
@@ -168,12 +171,7 @@ export async function getMyRegistrations(): Promise<registrationsWithWorkshops[]
       }
     ])
 
-    return registrationsWithWorkshops as registrationsWithWorkshops[]
-
-  } catch (error) {
-    console.error('Error fetching user registrations:', error)
-    return []
-  }
+  return registrationsWithWorkshops as registrationsWithWorkshops[]
 }
 
 export async function getWorkshopById(workshopId: string): Promise<WorkshopType | null> {

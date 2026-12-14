@@ -1,20 +1,22 @@
 import { currentUser } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { FaArrowRight, FaCheckCircle, FaCircle, FaTimes } from 'react-icons/fa'
+import { FaArrowRight, FaBan, FaCheckCircle, FaCircle, FaClock, FaTimes } from 'react-icons/fa'
 import { getMyRegistrations } from '@/app/congres/workshops/actions'
 import { getAppSettings } from '@/lib/settings'
 import PageIntro from '@/components/ui/PageIntro'
+import { registrationState, sortByWorkshopDate } from '@/lib/dashboard-display'
 
 export default async function RegistrationsPage() {
   const clerkUser = await currentUser()
   if (!clerkUser) redirect('/auth/login')
 
-  const [registrations, appSettings] = await Promise.all([
+  const [unsortedRegistrations, appSettings] = await Promise.all([
     getMyRegistrations(),
     getAppSettings(),
   ])
   const workshopVisibleToPublic = appSettings.workshopVisibleToPublic || false
+  const registrations = sortByWorkshopDate(unsortedRegistrations)
 
   return (
     <div className="space-y-6">
@@ -26,14 +28,19 @@ export default async function RegistrationsPage() {
 
       {registrations.length > 0 ? (
         <ul className="grid gap-4">
-          {registrations.map((registration) => (
+          {registrations.map((registration) => {
+            const state = registrationState(registration)
+            return (
             <li key={registration._id} className="rounded-xl border border-border/60 bg-card/85 p-5 shadow-lg shadow-background/15 sm:p-6">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-lg font-semibold text-foreground">{registration.workshop.title}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     {registration.workshop.date && (
-                      <span>{new Date(registration.workshop.date).toLocaleDateString('ro-RO')}</span>
+                      <span>
+                        {new Date(registration.workshop.date).toLocaleDateString('ro-RO')}
+                        {registration.workshop.time && `, ora ${registration.workshop.time}`}
+                      </span>
                     )}
                     {registration.workshop.date && registration.workshop.location && (
                       <FaCircle className="h-1.5 w-1.5" aria-hidden="true" />
@@ -49,12 +56,25 @@ export default async function RegistrationsPage() {
                     </span>
                   </div>
 
-                  {registration.attendance.confirmed ? (
+                  {state === 'confirmed' && (
                     <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-secondary/30 bg-secondary/10 px-3 py-1.5 text-sm font-medium text-secondary">
                       <FaCheckCircle aria-hidden="true" />
                       Prezență confirmată
                     </span>
-                  ) : (
+                  )}
+                  {state === 'cancelled' && (
+                    <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-sm font-medium text-destructive">
+                      <FaBan aria-hidden="true" />
+                      Anulat de organizatori
+                    </span>
+                  )}
+                  {state === 'upcoming' && (
+                    <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1.5 text-sm font-medium text-muted-foreground">
+                      <FaClock aria-hidden="true" />
+                      Prezența se confirmă la intrare
+                    </span>
+                  )}
+                  {state === 'missed' && (
                     <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-sm font-medium text-destructive">
                       <FaTimes aria-hidden="true" />
                       Prezență neconfirmată
@@ -73,7 +93,8 @@ export default async function RegistrationsPage() {
                 )}
               </div>
             </li>
-          ))}
+            )
+          })}
         </ul>
       ) : (
         <section className="rounded-xl border border-border/60 bg-card/85 p-8 text-center sm:p-12">

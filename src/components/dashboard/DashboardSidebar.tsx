@@ -49,7 +49,7 @@ function isCurrentPath(pathname: string, href: string) {
 
 export default function DashboardSidebar({ user }: DashboardSidebarProps) {
   const pathname = usePathname()
-  const { eventMode } = useAppSettings()
+  const { eventMode, paymentsEnabled } = useAppSettings()
   const [mobileOpen, setMobileOpen] = useState(false)
 
   const accountLinks: NavigationItem[] = [
@@ -62,7 +62,10 @@ export default function DashboardSidebar({ user }: DashboardSidebarProps) {
     ...(eventMode !== 'ball'
       ? [{ href: '/congres/workshops', icon: FaCalendarAlt, label: 'Workshopuri' }]
       : []),
-    { href: '/payment', icon: FaCreditCard, label: 'Cumpără bilet' },
+    // /payment is a dead end while sales are closed.
+    ...(paymentsEnabled
+      ? [{ href: '/payment', icon: FaCreditCard, label: 'Cumpără bilet' }]
+      : []),
   ]
 
   const adminLinks: NavigationItem[] = [

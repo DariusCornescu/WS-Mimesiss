@@ -3,10 +3,10 @@
 import Link from 'next/link'
 
 export default function PaymentError({
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string }
-  reset: () => void
+  retry: () => void
 }) {
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
@@ -23,7 +23,7 @@ export default function PaymentError({
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             type="button"
-            onClick={reset}
+            onClick={() => retry()}
             className="inline-flex min-h-10 items-center justify-center rounded-lg border border-accent/50 bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             Încearcă din nou
