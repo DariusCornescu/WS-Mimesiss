@@ -19,6 +19,8 @@ export interface PaymentAttemptRecord {
   addOnAmount?: number
   /** Name from the profile, sent to Stripe as the billing name so every payment shows it. */
   buyerName?: string
+  /** Last time the buyer was handed this checkout; stale holds are measured from it. */
+  lastActiveAt?: Date
   createdAt: Date
 }
 const schema = new Schema<PaymentAttemptRecord>({
@@ -37,6 +39,7 @@ const schema = new Schema<PaymentAttemptRecord>({
   addOnTicketTitle: String,
   addOnAmount: { type: Number, min: 1 },
   buyerName: { type: String, maxlength: 201 },
+  lastActiveAt: { type: Date, default: Date.now },
 }, { timestamps: true })
 schema.index({ clerkId: 1, status: 1 })
 // Stock count and stale-hold lookup per ticket

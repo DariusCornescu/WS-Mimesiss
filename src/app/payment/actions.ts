@@ -2,11 +2,9 @@
 
 import { auth } from '@clerk/nextjs/server'
 import { Ticket as TicketType } from '@/types/models'
-import { Ticket } from '@/models'
-import { PaymentAttempt } from '@/models/PaymentAttempt'
+import { Payment, Ticket } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { ticketsTaken, remainingStock } from '@/lib/ticket-stock'
-import { releaseStaleHolds, STALE_HOLD_MS } from '@/lib/payment-attempts'
 import { holdsWorkshopTicket } from '@/lib/registration'
 
 /**
@@ -25,40 +23,33 @@ export async function getPublicTickets(): Promise<TicketType[]> {
   // stay server-side; buyers only learn whether a ticket is sold out.
   const plain = JSON.parse(JSON.stringify(tickets)) as TicketType[]
 
-  const limitedIds = plain
-    .filter(ticket => typeof ticket.maxQuantity === 'number')
-    .map(ticket => String(ticket._id))
-  if (limitedIds.length > 0) {
-    const staleCutoff = new Date(Date.now() - STALE_HOLD_MS)
-    const hasStale = await PaymentAttempt.exists({
-      $or: [{ ticketId: { $in: limitedIds } }, { addOnTicketId: { $in: limitedIds } }],
-      status: 'pending',
-      createdAt: { $lt: staleCutoff },
-    })
-    if (hasStale) {
-      for (const id of limitedIds) {
-        try {
-          await releaseStaleHolds(id)
-        } catch {
-          // Do not fail public ticket listing if Stripe is unconfigured or unavailable
-        }
-      }
-    }
-  }
+  // A read never releases holds: anyone can call it, and releasing cancels
+  // payments at Stripe. Stale holds are left out of the count instead, and
+  // reserving a ticket releases them (see reservePayment).
+  const taken = await ticketsTaken(plain.map(ticket => String(ticket._id)), undefined, { activeHoldsOnly: true })
 
-  const taken = await ticketsTaken(plain.map(ticket => String(ticket._id)))
+  const { userId } = await auth()
 
   // Add-ons are sold only next to a workshop ticket. The server enforces this
   // again when the payment is reserved; here it only shapes the button.
   let canBuyAddOns = false
-  if (plain.some(ticket => (ticket.extraWorkshops ?? 0) > 0)) {
-    const { userId } = await auth()
-    canBuyAddOns = userId ? await holdsWorkshopTicket(userId) : false
+  if (userId && plain.some(ticket => (ticket.extraWorkshops ?? 0) > 0)) {
+    canBuyAddOns = await holdsWorkshopTicket(userId)
+  }
+
+  // Congress tickets sell once per type (see purchasePolicy), so the visitor
+  // sees which ones they already hold instead of a purchase that will fail.
+  const congressTypes = plain.filter(ticket => ticket.category !== 'ball').map(ticket => ticket.type)
+  const ownedTypes = new Set<string>()
+  if (userId && congressTypes.length > 0) {
+    const owned = await Payment.find({ clerkId: userId, status: 'completed', ticketType: { $in: congressTypes } }).select('ticketType').lean()
+    for (const payment of owned) if (payment.ticketType) ownedTypes.add(payment.ticketType)
   }
 
   return plain.map(({ maxQuantity, ...ticket }) => ({
     ...ticket,
     soldOut: remainingStock(maxQuantity, taken.get(String(ticket._id)) ?? 0) === 0,
     requiresBaseTicket: (ticket.extraWorkshops ?? 0) > 0 && !canBuyAddOns,
+    owned: ticket.category !== 'ball' && ownedTypes.has(ticket.type),
   }))
 }

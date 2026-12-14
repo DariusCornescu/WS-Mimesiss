@@ -336,16 +336,73 @@ test('an abandoned checkout is released for the next buyer, a recent or paid one
   await assert.rejects(purchase.reservePayment(second, String(ticket._id), 1), e => e.code === 'sold_out')
   assert.equal(intent.status, 'requires_payment_method')
   const old = new Date(Date.now() - 31 * 60 * 1000)
-  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old } })
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old, lastActiveAt: old } })
   const replacement = await purchase.reservePayment(second, String(ticket._id), 1)
   assert.equal(intent.status, 'canceled')
   assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'cancelled')
   // The replacement's payment is already going through: it must keep the unit.
   const paying = await purchase.intentForAttempt(replacement)
   paying.status = 'processing'
-  await attempts.PaymentAttempt.collection.updateOne({ _id: replacement._id }, { $set: { createdAt: old } })
+  await attempts.PaymentAttempt.collection.updateOne({ _id: replacement._id }, { $set: { createdAt: old, lastActiveAt: old } })
   await assert.rejects(purchase.reservePayment(third, String(ticket._id), 1), e => e.code === 'sold_out')
   assert.equal((await attempts.PaymentAttempt.findById(replacement._id)).status, 'pending')
+})
+test('a checkout opened long ago but handed out again recently keeps its hold', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ', maxQuantity: 1 })
+  const [first, second] = await buyers(2)
+  const old = new Date(Date.now() - 35 * 60 * 1000)
+  const attempt = await purchase.reservePayment(first, String(ticket._id), 1)
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old, lastActiveAt: old } })
+  // The buyer comes back to the same choice: the checkout is reused and its client secret handed out again.
+  const { intent } = await purchase.checkoutIntent(await purchase.reservePayment(first, String(ticket._id), 1))
+  await assert.rejects(purchase.reservePayment(second, String(ticket._id), 1), e => e.code === 'sold_out')
+  assert.equal(intent.status, 'requires_payment_method')
+  assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'pending')
+})
+test('a stale checkout waiting on 3-D Secure or confirmation is never cancelled', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ', maxQuantity: 1 })
+  const [first, second] = await buyers(2)
+  const attempt = await purchase.reservePayment(first, String(ticket._id), 1)
+  const { intent } = await purchase.checkoutIntent(attempt)
+  const old = new Date(Date.now() - 31 * 60 * 1000)
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old, lastActiveAt: old } })
+  for (const status of ['requires_action', 'requires_confirmation']) {
+    intent.status = status
+    assert.equal(await purchase.releaseStaleHolds(String(ticket._id)), 0)
+    await assert.rejects(purchase.reservePayment(second, String(ticket._id), 1), e => e.code === 'sold_out')
+    assert.equal(intent.status, status)
+  }
+  assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'pending')
+})
+test('a checkout whose intent was cancelled at Stripe restarts with a fresh one', async () => {
+  const ticket = await product()
+  const attempt = await purchase.reservePayment('buyer', String(ticket._id), 1)
+  const { intent: first } = await purchase.checkoutIntent(attempt)
+  first.status = 'canceled' // cancelled at Stripe, the database not updated yet
+  const { attempt: fresh, intent: second } = await purchase.checkoutIntent(await purchase.reservePayment('buyer', String(ticket._id), 1))
+  assert.notEqual(String(fresh._id), String(attempt._id))
+  assert.notEqual(second.id, first.id)
+  assert.equal(second.status, 'requires_payment_method')
+  assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'cancelled')
+  assert.equal(await attempts.PaymentAttempt.countDocuments({ status: 'pending' }), 1)
+})
+test('the public count leaves out stale holds, the reservation count keeps them', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ', maxQuantity: 1 })
+  const [first] = await buyers(1)
+  const attempt = await purchase.reservePayment(first, String(ticket._id), 1)
+  const stock = load('src/lib/ticket-stock.ts', { '@/models': models, '@/models/PaymentAttempt': attempts })
+  const id = String(ticket._id)
+  assert.equal((await stock.ticketsTaken([id], undefined, { activeHoldsOnly: true })).get(id), 1)
+  const old = new Date(Date.now() - 31 * 60 * 1000)
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old, lastActiveAt: old } })
+  assert.equal((await stock.ticketsTaken([id], undefined, { activeHoldsOnly: true })).get(id), 0)
+  assert.equal((await stock.ticketsTaken([id])).get(id), 1)
+  // Rows written before lastActiveAt existed fall back to createdAt.
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $unset: { lastActiveAt: '' } })
+  assert.equal((await stock.ticketsTaken([id], undefined, { activeHoldsOnly: true })).get(id), 0)
 })
 test('a ticket without a stock limit is not capped', async () => {
   settings = { paymentsEnabled: true, eventMode: 'workshops' }
@@ -360,6 +417,14 @@ test('congress tickets cannot be reserved before the sales start time', async ()
   assert.equal(await attempts.PaymentAttempt.countDocuments(), 0)
   settings = { paymentsEnabled: true, eventMode: 'workshops', ticketSalesStartTime: new Date(Date.now() - 1000).toISOString() }
   await purchase.reservePayment('buyer', String(ticket._id), 1)
+})
+
+test('a congress ticket type the buyer already owns is refused with a code the checkout can act on', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ' })
+  await payFor(ticket)
+  await assert.rejects(purchase.reservePayment('buyer', String(ticket._id), 1), e => e.status === 409 && e.code === 'already_owned')
+  assert.equal(await attempts.PaymentAttempt.countDocuments(), 0)
 })
 
 async function workshopSetup() {
