@@ -2,12 +2,13 @@
 
 import type { Workshop } from '@/types/models'
 import { useTransition } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useToast } from '@/components/ui/ToastProvider'
 import { registerForWorkshop } from '@/app/congres/workshops/actions'
 import { useMongoUser } from '@/hooks/useMongoUser'
 import { useAppSettings } from '@/contexts/AppSettingsContext'
 import Link from 'next/link'
+import { completeProfileUrl, loginUrl } from '@/lib/return-to'
 
 interface WorkshopRegistrationButtonProps {
   workshop: Workshop
@@ -30,7 +31,8 @@ export function WorkshopRegistrationButton({
   isRegistered,
 }: WorkshopRegistrationButtonProps) {
   const router = useRouter()
-  const { user: mongoUser, isLoading: isLoadingUser, error } = useMongoUser()
+  const pathname = usePathname()
+  const { user: mongoUser, isLoading: isLoadingUser, error, profileMissing } = useMongoUser()
   const { globalRegistrationEnabled, registrationStartTime, registrationDeadline } = useAppSettings()
   const [isPending, startTransition] = useTransition()
   const { showToast } = useToast()
@@ -56,6 +58,15 @@ export function WorkshopRegistrationButton({
     )
   }
 
+  // Signed in but onboarding unfinished: send them to finish it, then back here
+  if (profileMissing) {
+    return (
+      <Link href={completeProfileUrl(pathname)} className="w-full font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground">
+        Completează-ți profilul pentru a te înregistra
+      </Link>
+    )
+  }
+
   // Show error state if user data failed to load
   if (error) {
     return (
@@ -68,7 +79,7 @@ export function WorkshopRegistrationButton({
   // If no user is logged in, show a link to register or login
   if (!mongoUser) {
     return (
-      <Link href="/auth/login" className="w-full font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground">
+      <Link href={loginUrl(pathname)} className="w-full font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground">
         Autentifică-te pentru a te înregistra
       </Link>
     )

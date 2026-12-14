@@ -9,6 +9,8 @@ import { useMongoUser } from '@/hooks/useMongoUser';
 import { studyYears } from '@/lib/registration-profile';
 import Card from '@/components/ui/Card';
 import FormMessage from '@/components/FormMessage';
+import Link from 'next/link';
+import { useReturnTo } from '@/hooks/useReturnTo';
 
 const inputClass = 'block min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary sm:text-sm';
 const labelClass = 'mb-2 block text-sm font-medium text-foreground';
@@ -43,6 +45,8 @@ export default function ProfileForm() {
   const [error, setError] = useState('');
 
   const { user: mongoUser } = useMongoUser();
+  // Set when the visitor came from checkout (?redirect_url=/payment).
+  const returnTo = useReturnTo();
 
   useEffect(() => {
     if (user && mongoUser) {
@@ -96,6 +100,11 @@ export default function ProfileForm() {
     <form onSubmit={handleSubmit} className="space-y-6">
       <div aria-live="polite">
         {message && <FormMessage message={message} type="success" />}
+        {message && returnTo && (
+          <Link href={returnTo} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-accent/50 bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            {returnTo.startsWith('/payment') ? 'Continuă la plată' : 'Continuă'}
+          </Link>
+        )}
         {error && <FormMessage message={error} type="error" />}
       </div>
 
