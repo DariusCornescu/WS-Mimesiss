@@ -1,4 +1,5 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import HeaderContent from '@/components/ui/HeaderContent'
+export const metadata = { title: 'Ediții anterioare', description: 'Arhiva edițiilor congresului MIMESISS: program, galerie foto și regulament.' }
 export default function Page() { return <><HeaderContent title="Ediții anterioare" kicker="MIMESISS · Arhivă" /><div className="public-page"><p className="public-intro">Fiecare ediție aduce experiențe noi. Păstrăm aici programul și informațiile edițiilor anterioare, separat de înscrierile curente.</p><article className="public-card"><Image src="/old/3.jpeg" alt="Comunitatea MIMESISS" width={1200} height={600} className="public-photo" /><p className="public-kicker">Arhivă · 13–16 noiembrie 2025</p><h2>MIMESISS 2025</h2><p>Workshopuri practice, conferințe și sesiunea de comunicări științifice.</p><div className="flex flex-wrap gap-8"><Link href="/congres/program" className="public-link">Programul ediției 2025</Link><Link href="/congres/gallery" className="public-link">Galerie foto</Link><Link href="/congres/reg" className="public-link">Regulament</Link></div></article></div></> }

@@ -8,7 +8,8 @@ import { getAppSettings } from '@/lib/settings'
 import { withTicketActions } from '@/lib/event-actions'
 
 export const metadata = {
-  title: 'ASMM — Asociația Studenților în Medicină Militară',
+  // Absolute: the root template would otherwise append a second "| ASMM".
+  title: { absolute: 'ASMM — Asociația Studenților în Medicină Militară' },
   description: 'Asociația care organizează congresul MIMESISS și proiectele studenților la medicină militară.',
 }
 

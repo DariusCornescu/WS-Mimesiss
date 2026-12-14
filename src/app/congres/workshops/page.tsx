@@ -5,6 +5,7 @@ import WorkshopPageContent from '@/components/asociatie/WorkshopPageContent'
 import { getAppSettings } from '@/lib/settings'
 import { getActiveEdition } from '@/lib/editions'
 export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Ateliere', description: 'Atelierele practice ale congresului MIMESISS și înscrierea la ele.' }
 export default async function Page() {
   const [settings, edition] = await Promise.all([getAppSettings(), getActiveEdition()])
   const countdown = settings.globalRegistrationEnabled && (settings.registrationStartTime || settings.registrationDeadline) ? <RegistrationCountdown startTime={settings.registrationStartTime} deadline={settings.registrationDeadline} /> : null

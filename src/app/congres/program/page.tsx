@@ -2,6 +2,8 @@ import HeaderContent from "@/components/ui/HeaderContent";
 import Link from "next/link";
 import Reveal from "@/components/asociatie/Reveal";
 
+export const metadata = { title: 'Program MIMESISS 2025', description: 'Programul arhivat al ediției MIMESISS 2025: conferințe, workshopuri și sesiunea de comunicări științifice.' };
+
 
 const timelineData = [
 	{
