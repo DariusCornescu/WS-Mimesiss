@@ -106,7 +106,9 @@ export default async function MyTicketsPage() {
                       ? 'bg-destructive/10 text-destructive border-destructive/20'
                       : 'bg-secondary/10 text-secondary border-secondary/20'
                     }`}>
-                    <FaCheck className="h-2.5 w-2.5" />
+                    {ticket.status === 'cancelled'
+                      ? <FaTimes className="h-2.5 w-2.5" aria-hidden="true" />
+                      : <FaCheck className="h-2.5 w-2.5" aria-hidden="true" />}
                     {ticket.status === 'used' ? 'Folosit' : ticket.status === 'cancelled' ? 'Anulat' : 'Activ'}
                   </span>
                 </div>
@@ -126,12 +128,19 @@ export default async function MyTicketsPage() {
                           day: 'numeric', month: 'long', year: 'numeric',
                         })}
                       </p>
-                      
+                      {ticket.status === 'cancelled' && (
+                        <p className="text-xs text-destructive mt-2">
+                          Biletul a fost anulat sau rambursat și nu mai este valabil la intrare.
+                        </p>
+                      )}
                     </div>
+                    {/* A cancelled ticket is rejected at the door, so it gets no QR. */}
+                    {ticket.status !== 'cancelled' && (
                       <TicketQRPopover
                         ticketId={(ticket._id as { toString(): string }).toString()}
                         ticketLabel={`${ticket.ticketTitle} #${String(ticket.ticketNumber).padStart(4, '0')}`}
                       />
+                    )}
                   </div>
                 </div>
               </div>
