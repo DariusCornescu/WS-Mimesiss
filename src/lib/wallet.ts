@@ -74,29 +74,43 @@ export function ticketPass(
   }
 }
 
-export function attendancePass(clerkId: string, holder: string): WalletPass {
+export function attendancePass(clerkId: string, holder: string, use: 'workshops' | 'entry' = 'workshops'): WalletPass {
+  // The same personal code serves both: staff who scan it see the
+  // participant's registrations and payments.
+  const entry = use === 'entry'
   return {
     id: `attendance-${clerkId}`,
     kind: 'attendance',
-    eventLabel: 'Prezență la workshopuri',
-    title: 'Codul tău de prezență',
+    eventLabel: entry ? 'Cod de intrare' : 'Prezență la workshopuri',
+    title: entry ? 'Codul tău personal' : 'Codul tău de prezență',
     holder,
     number: null,
     status: 'valid',
-    detail: 'Îl arăți la fiecare workshop la care ești înscris.',
+    detail: entry
+      ? 'Plata ta a fost înregistrată de organizatori. La intrare îți confirmă plata scanând acest cod.'
+      : 'Îl arăți la fiecare workshop la care ești înscris.',
     qrPath: `/qr/${encodeURIComponent(clerkId)}`,
-    actionLabel: 'Arată la workshop',
+    actionLabel: entry ? 'Arată la intrare' : 'Arată la workshop',
   }
 }
 
 /**
- * The personal QR opens the staff attendance page, which lists only
- * registrations, so it is generated only for someone with a registration.
- * Entry with a ticket is validated against the ticket's own QR instead.
+ * The personal QR opens the staff attendance page, which lists the
+ * participant's registrations and payments. It is offered to someone with a
+ * registration, and as the entry code to someone whose payment has no ticket
+ * QR (recorded by the organisers). Ticket holders enter with the ticket's own QR.
  */
-export function attendanceStatus(state: { registration: boolean; liveTicket: boolean; payment: boolean }): 'registered' | 'ticket' | 'none' {
+export function attendanceStatus(state: { registration: boolean; liveTicket: boolean; payment: boolean }): 'registered' | 'payment' | 'ticket' | 'none' {
   if (state.registration) return 'registered'
-  return state.liveTicket || state.payment ? 'ticket' : 'none'
+  if (state.liveTicket) return 'ticket'
+  return state.payment ? 'payment' : 'none'
+}
+
+/** Which personal pass, if any, goes in the wallet for an attendance status. */
+export function personalPass(status: ReturnType<typeof attendanceStatus>, clerkId: string, holder: string): WalletPass | null {
+  if (status === 'registered') return attendancePass(clerkId, holder)
+  if (status === 'payment') return attendancePass(clerkId, holder, 'entry')
+  return null
 }
 
 /**

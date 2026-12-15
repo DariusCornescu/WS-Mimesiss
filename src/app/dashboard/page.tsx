@@ -10,7 +10,7 @@ import { missingPurchaseDetails } from '@/lib/registration-profile'
 import { registrationState, roleLabel, sortByWorkshopDate, userTypeLabel } from '@/lib/dashboard-display'
 import { entriesForTickets } from '@/lib/ticket-entitlements'
 import { getMyRegistrations } from '@/app/congres/workshops/actions'
-import { attendancePass, attendanceStatus, EVENT_LABELS, holderName, orderPasses, ticketPass, type WalletPass } from '@/lib/wallet'
+import { attendanceStatus, EVENT_LABELS, holderName, orderPasses, personalPass, ticketPass, type WalletPass } from '@/lib/wallet'
 import Wallet from '@/components/wallet/Wallet'
 
 const linkRow = 'flex min-h-12 items-center justify-between gap-3 px-4 text-base font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none'
@@ -46,7 +46,7 @@ export default async function DashboardPage() {
     ticketPass(ticket, { holder, eventLabel: EVENT_LABELS[ticket.category], entries: entriesByTicket.get(String(ticket._id)) }),
   )
   const passes = orderPasses(
-    attendance === 'registered' ? [...ticketPasses, attendancePass(user.clerkId, holder)] : ticketPasses,
+    [...ticketPasses, personalPass(attendance, user.clerkId, holder)].filter((pass): pass is WalletPass => pass !== null),
     isBallMode,
     pass => categoryById.get(pass.id) ?? null,
   )
@@ -96,7 +96,7 @@ export default async function DashboardPage() {
           <div className="rounded-xl border border-border bg-card p-5">
             <p className="font-semibold text-foreground">Plata ta este înregistrată</p>
             <p className="mt-1 text-sm leading-6 text-muted-foreground">
-              Biletul nu are încă un cod QR. La intrare, organizatorii îți verifică plata după nume.
+              Biletul apare aici, gata de arătat la intrare, imediat ce plata este confirmată.
             </p>
           </div>
         ) : appSettings?.paymentsEnabled ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attendancePass, attendanceStatus, holderName, orderPasses, passStatus, ticketNumberLabel, ticketPass, type WalletPass } from '@/lib/wallet'
+import { attendancePass, attendanceStatus, holderName, personalPass, orderPasses, passStatus, ticketNumberLabel, ticketPass, type WalletPass } from '@/lib/wallet'
 import { ticketEntries } from '@/lib/ticket-entries'
 
 const ticket = (overrides: Partial<Parameters<typeof ticketPass>[0]> = {}) => ({
@@ -47,11 +47,18 @@ describe('ticketPass', () => {
 })
 
 describe('attendanceStatus', () => {
-  it('keeps the personal code for registrations only', () => {
+  it('offers the personal code for registrations and for payments without a ticket QR', () => {
     expect(attendanceStatus({ registration: true, liveTicket: false, payment: false })).toBe('registered')
-    expect(attendanceStatus({ registration: false, liveTicket: true, payment: false })).toBe('ticket')
-    expect(attendanceStatus({ registration: false, liveTicket: false, payment: true })).toBe('ticket')
+    expect(attendanceStatus({ registration: false, liveTicket: true, payment: true })).toBe('ticket')
+    expect(attendanceStatus({ registration: false, liveTicket: false, payment: true })).toBe('payment')
     expect(attendanceStatus({ registration: false, liveTicket: false, payment: false })).toBe('none')
+  })
+
+  it('turns the personal code into an entry code for a payment without a ticket', () => {
+    expect(personalPass('payment', 'user_1', 'Ana')).toMatchObject({ kind: 'attendance', eventLabel: 'Cod de intrare', qrPath: '/qr/user_1', actionLabel: 'Arată la intrare' })
+    expect(personalPass('registered', 'user_1', 'Ana')).toMatchObject({ eventLabel: 'Prezență la workshopuri', actionLabel: 'Arată la workshop' })
+    expect(personalPass('ticket', 'user_1', 'Ana')).toBeNull()
+    expect(personalPass('none', 'user_1', 'Ana')).toBeNull()
   })
 })
 

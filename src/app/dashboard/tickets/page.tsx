@@ -18,7 +18,7 @@ import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder';
 import { missingPurchaseDetails } from '@/lib/registration-profile';
 import { entriesForTickets } from '@/lib/ticket-entitlements';
 import { workshopsLabel } from '@/lib/ticket-entries';
-import { attendancePass, EVENT_LABELS, holderName, orderPasses, passStatus, ticketNumberLabel, ticketPass, type WalletPass } from '@/lib/wallet';
+import { attendanceStatus, EVENT_LABELS, personalPass, holderName, orderPasses, passStatus, ticketNumberLabel, ticketPass, type WalletPass } from '@/lib/wallet';
 
 export default async function MyTicketsPage() {
   const clerkUser = await currentUser();
@@ -94,8 +94,14 @@ export default async function MyTicketsPage() {
     return ticketPass(ticket, { holder, eventLabel: EVENT_LABELS[ticket.category], entries: entriesByTicket.get(String(ticket._id)) });
   });
   const hasRegistration = Boolean(await Registration.exists({ userId: user.clerkId }));
+  const attendance = attendanceStatus({
+    registration: hasRegistration,
+    liveTicket: walletTickets.some((ticket) => ticket.status !== 'cancelled'),
+    payment: workshopPayments.some((payment) => payment.status === 'completed'),
+  });
+  const personal = personalPass(attendance, user.clerkId, holder);
   const passes = orderPasses(
-    hasRegistration ? [...ticketPasses, attendancePass(user.clerkId, holder)] : ticketPasses,
+    personal ? [...ticketPasses, personal] : ticketPasses,
     appSettings.eventMode === 'ball',
     (pass) => categoryById.get(pass.id) ?? null,
   );
@@ -140,7 +146,9 @@ export default async function MyTicketsPage() {
               {passes.length === 1 ? 'Biletul tău' : 'Biletele tale'}
             </h2>
             <p className="mt-1 text-sm leading-6 text-muted-foreground">
-              La intrare arăți codul biletului. Codul de prezență îl arăți la fiecare workshop.
+              {attendance === 'payment'
+                ? 'La intrare arăți codul tău personal; organizatorii îți confirmă plata scanându-l.'
+                : 'La intrare arăți codul biletului. Codul de prezență îl arăți la fiecare workshop.'}
             </p>
           </div>
           <Wallet passes={passes} />
@@ -274,7 +282,7 @@ export default async function MyTicketsPage() {
                   </p>
                 ) : (
                   <p className="mt-3 text-sm text-muted-foreground">
-                    Plată înregistrată de organizatori, fără cod QR de bilet. La intrare, organizatorii îți verifică plata după nume.
+                    Plată înregistrată de organizatori. La intrare arăți codul tău personal din portofelul de mai sus.
                   </p>
                 )}
               </article>
