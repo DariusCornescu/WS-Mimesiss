@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import mongoose from 'mongoose';
 import { syncUserWithDatabase } from '@/lib/auth';
 import connectDB from '@/lib/mongodb';
+import { loginUrl } from '@/lib/return-to';
 
 /**
  * Target of the QR printed on every issued ticket. Phone cameras open the
@@ -17,11 +18,12 @@ export async function GET(
 ) {
 	const { id } = await params;
 	const clerkUser = await currentUser();
+	const returnTo = `/ticket/${encodeURIComponent(id)}`;
 
-	if (!clerkUser) redirect('/auth/login');
+	if (!clerkUser) redirect(loginUrl(returnTo));
 
 	await connectDB();
-	const user = await syncUserWithDatabase(clerkUser);
+	const user = await syncUserWithDatabase(clerkUser, { returnTo });
 
 	const isStaff = user?.role === 'admin' || user?.role === 'moderator';
 	if (isStaff && mongoose.isValidObjectId(id)) {

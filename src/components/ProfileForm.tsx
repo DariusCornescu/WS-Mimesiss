@@ -1,14 +1,15 @@
 'use client'
 
-import { useState, useTransition, useEffect } from 'react';
+import { useState, useTransition, useEffect, useRef } from 'react';
 import { useUser } from '@clerk/nextjs';
 import { FaSave, FaEnvelope, FaUser, FaPhone, FaUniversity, FaMapMarkerAlt } from 'react-icons/fa';
 import { updateProfile } from '../app/dashboard/profile/actions';
-import { UserType } from '@/types/models';
-import { useMongoUser } from '@/hooks/useMongoUser';
+import { UserType, type User } from '@/types/models';
 import { studyYears } from '@/lib/registration-profile';
 import Card from '@/components/ui/Card';
 import FormMessage from '@/components/FormMessage';
+import Link from 'next/link';
+import { useReturnTo } from '@/hooks/useReturnTo';
 
 const inputClass = 'block min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary sm:text-sm';
 const labelClass = 'mb-2 block text-sm font-medium text-foreground';
@@ -28,7 +29,14 @@ const CATEGORIES: { value: UserType; label: string }[] = [
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const yearLabel = (userType: UserType, year: number) => userType === 'elev' ? `a ${ROMAN[year]}-a` : `Anul ${ROMAN[year]}`;
 
-export default function ProfileForm() {
+interface ProfileFormProps {
+  /** Loaded once by the page, so the form and the account summary share one record. */
+  mongoUser: User | null;
+  /** Called after a successful save so the page can reload the record. */
+  onSaved?: () => void;
+}
+
+export default function ProfileForm({ mongoUser, onSaved }: ProfileFormProps) {
   const { isLoaded, user } = useUser();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -42,10 +50,15 @@ export default function ProfileForm() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const { user: mongoUser } = useMongoUser();
+  // Set when the visitor came from checkout (?redirect_url=/payment).
+  const returnTo = useReturnTo();
+  // Seed the fields once per account. Re-seeding whenever the Clerk user or the
+  // record changes (e.g. after user.reload()) reverted just-saved edits.
+  const seededFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (user && mongoUser) {
+    if (mongoUser && seededFor.current !== mongoUser.clerkId) {
+      seededFor.current = mongoUser.clerkId;
       setFirstName(mongoUser.firstName ?? '');
       setLastName(mongoUser.lastName ?? '');
       setUserType((mongoUser.userType as UserType | undefined) ?? 'student');
@@ -55,7 +68,7 @@ export default function ProfileForm() {
       setStudyYear(mongoUser.studyYear ? String(mongoUser.studyYear) : '');
       setCity(mongoUser.city ?? '');
     }
-  }, [user, mongoUser]);
+  }, [mongoUser]);
 
   const changeCategory = (next: UserType) => {
     setUserType(next);
@@ -78,6 +91,7 @@ export default function ProfileForm() {
           return;
         }
         setMessage(result.message);
+        onSaved?.();
         await user?.reload();
       } catch (err) {
         console.error('Error updating profile:', err);
@@ -96,6 +110,11 @@ export default function ProfileForm() {
     <form onSubmit={handleSubmit} className="space-y-6">
       <div aria-live="polite">
         {message && <FormMessage message={message} type="success" />}
+        {message && returnTo && (
+          <Link href={returnTo} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-accent/50 bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            {returnTo.startsWith('/payment') ? 'Continuă la plată' : 'Continuă'}
+          </Link>
+        )}
         {error && <FormMessage message={error} type="error" />}
       </div>
 
@@ -125,7 +144,7 @@ export default function ProfileForm() {
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
                 <FaEnvelope className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               </div>
-              <input id="email" name="email" type="email" value={user?.emailAddresses[0]?.emailAddress || ''} disabled aria-describedby="email-hint" className={`${inputClass} cursor-not-allowed bg-muted pl-10 text-muted-foreground`} />
+              <input id="email" name="email" type="email" value={user?.primaryEmailAddress?.emailAddress || ''} disabled aria-describedby="email-hint" className={`${inputClass} cursor-not-allowed bg-muted pl-10 text-muted-foreground`} />
             </div>
             <p id="email-hint" className="mt-1 text-xs text-muted-foreground">Adresa de email nu poate fi modificată din această pagină.</p>
           </div>

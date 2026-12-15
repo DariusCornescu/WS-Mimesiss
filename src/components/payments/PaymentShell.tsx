@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { FiLock, FiShield } from 'react-icons/fi'
 import { HiOutlineTicket } from 'react-icons/hi2'
 
@@ -74,6 +75,13 @@ export default function PaymentShell({
           </header>
 
           {children}
+
+          <p className="mt-8 text-sm leading-relaxed text-muted-foreground">
+            Condițiile de plată, anulare și rambursare sunt descrise în{' '}
+            <Link href="/termeni-si-conditii" className="text-accent underline underline-offset-4">termeni și condiții</Link>, iar
+            prelucrarea datelor în{' '}
+            <Link href="/politica-de-confidentialitate" className="text-accent underline underline-offset-4">politica de confidențialitate</Link>.
+          </p>
         </section>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import mongoose, { Types } from 'mongoose'
 import connectDB from '@/lib/mongodb'
-import { Workshop, Registration, RegistrationLog, User, Ticket, Payment, IssuedTicket } from '@/models'
+import { Workshop, Registration, RegistrationLog, User, Ticket, Payment, IssuedTicket, Edition } from '@/models'
 
 export type RegisterResult =
   | { ok: true }
@@ -124,7 +124,8 @@ export interface WorkshopEntitlement {
 /**
  * What each participant's purchases entitle them to. A purchase stands while
  * its payment is completed and not all of its issued tickets are cancelled;
- * manual payments have no issued tickets and count as they are. Add-ons
+ * manual payments have no issued tickets and count as they are. Only
+ * purchases made after the latest archived edition ended count. Add-ons
  * extend a workshop ticket, so their places count only next to one.
  * Registration, the sale of add-ons and ticket validation all read this.
  */
@@ -135,7 +136,15 @@ export async function workshopEntitlements(userIds: string[], session: Session =
     .session(session).select('_id workshopAccess extraWorkshops').lean()
   if (products.length === 0) return result
   const productById = new Map(products.map(product => [String(product._id), product]))
-  const payments = await Payment.find({ clerkId: { $in: userIds }, status: 'completed', ticketId: { $in: [...productById.keys()] } })
+  // Tickets carry no edition, so a purchase made before the latest archived
+  // edition ended belongs to that edition (or an earlier one) and no longer
+  // opens workshops or adds places.
+  const lastEnded = await Edition.findOne({ status: 'archived', endDate: { $ne: null } }).sort({ endDate: -1 })
+    .session(session).select('endDate').lean() as { endDate?: Date } | null
+  const payments = await Payment.find({
+    clerkId: { $in: userIds }, status: 'completed', ticketId: { $in: [...productById.keys()] },
+    ...(lastEnded?.endDate ? { createdAt: { $gt: lastEnded.endDate } } : {}),
+  })
     .session(session).select('_id clerkId ticketId quantity').lean()
   if (payments.length === 0) return result
   const issued = await IssuedTicket.find({ paymentId: { $in: payments.map(payment => String(payment._id)) } })
@@ -176,6 +185,97 @@ export async function holdsWorkshopTicket(userId: string, session: Session = nul
 /** Extra workshop places bought as add-ons, counted only next to a workshop ticket. */
 async function extraWorkshopPlaces(userId: string, session: Session) {
   return (await workshopEntitlements([userId], session)).get(userId)?.extraPlaces ?? 0
+}
+
+/**
+ * Drops the workshop places a participant no longer pays for and frees their
+ * seats. Runs inside the caller's transaction (a refund), after the purchase
+ * was marked refunded, so the entitlement read here is the one that remains.
+ * Without a ticket every place goes; with a ticket but a lost add-on only the
+ * places above the limit go, newest first. Only active workshops of the active
+ * edition are touched, and confirmed attendance is never undone.
+ * Returns the ids of the workshops that were released.
+ */
+export async function releaseUnentitledRegistrations(userId: string, session: mongoose.ClientSession): Promise<string[]> {
+  const edition = await Edition.findOne({ status: 'active' }).sort({ year: -1 })
+    .session(session).select('_id').lean() as { _id: Types.ObjectId } | null
+  if (!edition) return []
+  const registrations = await Registration.find({ userId }).session(session)
+    .select('_id workshopId attendance createdAt').sort({ createdAt: -1, _id: -1 })
+    .lean<{ _id: Types.ObjectId; workshopId: string; attendance?: { confirmed?: boolean } }[]>()
+  const ids = registrations.map(reg => reg.workshopId).filter(id => Types.ObjectId.isValid(id))
+  if (ids.length === 0) return []
+  const current = await Workshop.find({ _id: { $in: ids }, wsType: 'workshop', status: 'active', editionId: edition._id })
+    .session(session).select('_id').lean()
+  const currentIds = new Set(current.map(workshop => String(workshop._id)))
+  const held = registrations.filter(reg => currentIds.has(reg.workshopId))
+  const entitlement = (await workshopEntitlements([userId], session)).get(userId)
+  const limit = entitlement?.holdsTicket ? MAX_WORKSHOPS_PER_USER + entitlement.extraPlaces : 0
+  let excess = held.length - limit
+  if (excess <= 0) return []
+  const released: typeof held = []
+  for (const reg of held) {
+    if (excess === 0) break
+    if (reg.attendance?.confirmed) continue
+    released.push(reg)
+    excess--
+  }
+  if (released.length === 0) return []
+  // Same lock as registration, so a refund and a new choice cannot interleave.
+  await User.updateOne({ clerkId: userId }, { $inc: { registrationRevision: 1 } }, { session })
+  await Registration.deleteMany({ _id: { $in: released.map(reg => reg._id) } }, { session })
+  for (const reg of released) {
+    await Workshop.updateOne({ _id: reg.workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
+  }
+  await logRegistrationChanges(released.map(reg => ({ userId, workshopId: reg.workshopId, action: 'removed' as const, by: 'admin' as const })), session)
+  return released.map(reg => reg.workshopId)
+}
+
+export type CancelResult =
+  | { ok: true }
+  | { ok: false; code: 'not_found' | 'not_open' | 'attended' | 'unknown'; message: string }
+
+/**
+ * Public cancellation, held to the same window as registration: the workshop
+ * must be active and in the active edition, a workshop's deadline must not
+ * have passed, and confirmed attendance cannot be undone.
+ */
+export async function cancelUserRegistration(opts: {
+  userId: string
+  workshopId: string
+  /** null = no active edition, so nothing can be cancelled. */
+  activeEditionId: string | null
+  registrationDeadline?: Date | null
+}): Promise<CancelResult> {
+  const { userId, workshopId, activeEditionId, registrationDeadline } = opts
+  await connectDB()
+  if (!Types.ObjectId.isValid(workshopId)) return { ok: false, code: 'not_found', message: 'Nu există o înscriere de anulat.' }
+  try {
+    return await mongoose.connection.transaction(async session => {
+      await User.updateOne({ clerkId: userId }, { $inc: { registrationRevision: 1 } }, { session })
+      const registration = await Registration.findOne({ userId, workshopId }).session(session)
+        .select('_id attendance').lean() as { _id: Types.ObjectId; attendance?: { confirmed?: boolean } } | null
+      if (!registration) return { ok: false, code: 'not_found', message: 'Nu există o înscriere de anulat.' } as CancelResult
+      if (registration.attendance?.confirmed) {
+        return { ok: false, code: 'attended', message: 'Prezența ta a fost deja confirmată, așa că înscrierea nu mai poate fi anulată.' } as CancelResult
+      }
+      const workshop = await Workshop.findById(workshopId).session(session)
+        .select('wsType status editionId').lean() as Pick<WorkshopGate, 'wsType' | 'status' | 'editionId'> | null
+      if (!workshop || workshop.status !== 'active' || activeEditionId === null || String(workshop.editionId ?? '') !== activeEditionId) {
+        return { ok: false, code: 'not_open', message: 'Înscrierea la această activitate nu mai poate fi anulată.' } as CancelResult
+      }
+      if (workshop.wsType === 'workshop' && registrationDeadline && registrationDeadline < new Date()) {
+        return { ok: false, code: 'not_open', message: 'Termenul limită a trecut, așa că înscrierea nu mai poate fi anulată.' } as CancelResult
+      }
+      await Registration.deleteOne({ _id: registration._id }, { session })
+      await Workshop.updateOne({ _id: workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
+      await logRegistrationChanges([{ userId, workshopId, action: 'cancelled', by: 'participant' }], session)
+      return { ok: true } as CancelResult
+    })
+  } catch {
+    console.error('Cancellation transaction failed')
+    return { ok: false, code: 'unknown', message: 'A apărut o eroare. Te rugăm încearcă din nou.' }
+  }
 }
 
 /**

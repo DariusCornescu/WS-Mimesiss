@@ -1,5 +1,6 @@
 import HeaderContent from "@/components/ui/HeaderContent";
 
+export const metadata = { title: 'Ghid de redactare a abstractelor', description: 'Cerințele de redactare și trimitere a abstractelor pentru sesiunea de comunicări științifice MIMESISS.' };
 
 export default function GhidPage() {
 	return (

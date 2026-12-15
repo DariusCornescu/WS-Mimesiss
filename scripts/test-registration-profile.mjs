@@ -51,7 +51,7 @@ function authHarness(existing) {
   const auth = load('src/lib/auth.ts', {
     'next/server': response, 'next/navigation': { redirect: path => { throw Error('redirect:' + path) } },
     '@clerk/nextjs/server': {}, '@/lib/mongodb': { default: async () => {}, __esModule: true },
-    '@/lib/registration-profile': validation,
+    '@/lib/registration-profile': validation, '@/lib/return-to': load('src/lib/return-to.ts'),
     '@/models': { User: { findOne: () => ({ lean: async () => existing }), findOneAndUpdate: (filter, fields, options) => { written = { filter, fields, options }; return { lean: async () => ({ ...existing, ...fields }) } } } },
   })
   return { auth, written: () => written }

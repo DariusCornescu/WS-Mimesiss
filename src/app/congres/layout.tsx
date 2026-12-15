@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { OG_IMAGE } from '@/lib/site'
 
 /**
  * Secțiunea congresului. Nu adaugă chrome vizual — navigația se schimbă singură
@@ -19,6 +20,8 @@ export const metadata: Metadata = {
     title: 'MIMESISS — Military Medicine Scientific Session for Students',
     description:
       'Workshopuri practice, conferințe și comunicări științifice în medicina militară.',
+    // openGraph is replaced, not merged, so the shared preview image must be repeated here.
+    images: [OG_IMAGE],
   },
 }
 

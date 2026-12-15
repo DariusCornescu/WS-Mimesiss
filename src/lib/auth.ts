@@ -5,18 +5,35 @@ import connectDB from '@/lib/mongodb'
 import { User as MongoUser } from '@/models'
 import { User, UserRole } from '@/types/models'
 import { registrationProfile } from '@/lib/registration-profile'
+import { completeProfileUrl } from '@/lib/return-to'
 
 /**
- * Sync Clerk user with our database
- * This function ensures every Clerk user has a corresponding record in our MongoDB
+ * Sync Clerk user with our database, for pages: a user who has not finished
+ * onboarding is redirected to the profile form, and comes back to `returnTo`
+ * (a same-site path) afterwards. Route handlers and actions go through
+ * requireRole(), which throws ProfileIncompleteError instead of redirecting.
  */
-export async function syncUserWithDatabase(clerkUser: ClerkUser): Promise<User> {
+export async function syncUserWithDatabase(clerkUser: ClerkUser, options: { returnTo?: string } = {}): Promise<User> {
+  try {
+    return await loadSyncedUser(clerkUser)
+  } catch (error) {
+    if (error instanceof ProfileIncompleteError) redirect(completeProfileUrl(options.returnTo))
+    throw error
+  }
+}
+
+/**
+ * Sync without navigation side effects. Throws ProfileIncompleteError when
+ * the stored profile is not complete, so callers inside try/catch (route
+ * handlers) can answer with a clear 403 instead of a swallowed redirect.
+ */
+async function loadSyncedUser(clerkUser: ClerkUser): Promise<User> {
   await connectDB()
 
   // Only the validated database profile establishes completion. Browser metadata
   // is editable by the account holder and must not authorize onboarding bypass.
   const existingUser = await MongoUser.findOne({ clerkId: clerkUser.id }).lean() as User | null
-  if (!registrationProfile(existingUser)) redirect('/auth/complete-profile')
+  if (!registrationProfile(existingUser)) throw new ProfileIncompleteError()
 
   try {
     // Do not write role or category during sync: concurrent administrative
@@ -87,6 +104,17 @@ export class AuthError extends Error {
 }
 
 /**
+ * The signed-in account has not completed onboarding. A 403 for route
+ * handlers (via toAuthResponse); pages redirect to the profile form.
+ */
+export class ProfileIncompleteError extends AuthError {
+  constructor() {
+    super(403, 'Completează-ți profilul înainte de a continua.')
+    this.name = 'ProfileIncompleteError'
+  }
+}
+
+/**
  * Single authorization gate for route handlers, server actions and pages.
  * Resolves the Clerk user, syncs it into Mongo (which also establishes the
  * DB connection) and asserts the role against the database — roles live in
@@ -99,7 +127,7 @@ export async function requireRole(...roles: UserRole[]): Promise<User> {
     throw new AuthError(401, 'Autentificare necesară')
   }
 
-  const user = await syncUserWithDatabase(clerkUser)
+  const user = await loadSyncedUser(clerkUser)
 
   if (!roles.includes(user.role)) {
     throw new AuthError(403, 'Nu ai permisiunea necesară')
@@ -127,6 +155,7 @@ export async function requireRoleOrRedirect(...roles: UserRole[]): Promise<User>
   try {
     return await requireRole(...roles)
   } catch (error) {
+    if (error instanceof ProfileIncompleteError) redirect(completeProfileUrl())
     if (error instanceof AuthError) {
       redirect(error.status === 401 ? '/auth/login' : '/unauthorized')
     }

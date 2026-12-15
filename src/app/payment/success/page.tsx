@@ -9,6 +9,8 @@ import PaymentShell from '@/components/payments/PaymentShell'
 import { fulfillPayment } from '@/lib/payment-fulfillment'
 import { getAppSettings } from '@/lib/settings'
 import { stripe } from '@/lib/stripe'
+import { loginUrl } from '@/lib/return-to'
+import { MAX_WORKSHOPS_PER_USER, workshopEntitlements } from '@/lib/registration'
 import { pathChoiceOpen } from '@/lib/path-choice'
 import { PATH_CHOICE_HREF } from '@/lib/path-project'
 
@@ -16,13 +18,15 @@ type SearchParams = Promise<{ payment_intent?: string | string[] }>
 
 export default async function PaymentSuccessPage({ searchParams }: { searchParams: SearchParams }) {
   const { userId } = await auth()
-  if (!userId) redirect('/auth/login')
-
   const value = (await searchParams).payment_intent
   const paymentIntentId = typeof value === 'string' && /^pi_[a-zA-Z0-9]+$/.test(value) ? value : null
+  // A bank app can return to a browser without the session: keep the payment
+  // reference through sign-in so the confirmation resumes afterwards.
+  if (!userId) redirect(loginUrl(paymentIntentId ? `/payment/success?payment_intent=${paymentIntentId}` : '/payment/success'))
   let state: 'complete' | 'pending' | 'failed' | 'unverified' = 'unverified'
   let workshopTicket = false
   let withAddOn = false
+  let extraWorkshops = 0
 
   if (paymentIntentId) {
     await connectDB()
@@ -64,6 +68,8 @@ export default async function PaymentSuccessPage({ searchParams }: { searchParam
       state = 'complete'
       workshopTicket = payment.ticketCategory !== 'ball'
       withAddOn = Boolean(await Payment.exists({ clerkId: userId, stripeSessionId: paymentIntentId + ':addon', status: 'completed' }))
+      // The same count registration enforces, so the promise here matches it.
+      if (withAddOn) extraWorkshops = (await workshopEntitlements([userId])).get(userId)?.extraPlaces ?? 0
     }
     else if (state !== 'failed') {
       const attempt = await PaymentAttempt.findOne({
@@ -78,7 +84,7 @@ export default async function PaymentSuccessPage({ searchParams }: { searchParam
   const choiceOpen = workshopTicket && pathChoiceOpen(await getAppSettings())
   const workshopNote = !workshopTicket
     ? 'Îl poți deschide oricând din secțiunea „Biletele mele”.'
-    : (withAddOn ? 'Ai inclus și un workshop în plus, deci vei putea alege 3 workshopuri. ' : '')
+    : (extraWorkshops > 0 ? `Ai inclus și ${extraWorkshops === 1 ? 'un workshop' : `${extraWorkshops} workshopuri`} în plus, deci vei putea alege ${MAX_WORKSHOPS_PER_USER + extraWorkshops} workshopuri. ` : '')
       + (choiceOpen
         ? 'Îți poți alege workshopurile acum.'
         : 'Vei putea alege workshopurile în curând. Te anunțăm când se deschide alegerea.')

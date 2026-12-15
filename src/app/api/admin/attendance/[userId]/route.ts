@@ -75,8 +75,10 @@ export async function GET(
 
 export async function PATCH(
 	req: NextRequest,
+	{ params }: { params: Promise<{ userId: string }> }
 ) {
 	try {
+		const { userId } = await params;
 		const caller = await requireRole('admin', 'moderator');
 
 		const parsed = parseWith(attendancePatchInput, await req.json());
@@ -86,6 +88,11 @@ export async function PATCH(
 		}
 
 		const { registrationId, confirmed } = parsed.data;
+
+		// Same rule as tickets: moderators confirm, only admins undo.
+		if (!confirmed && caller.role !== 'admin') {
+			return NextResponse.json({ error: 'Doar administratorul poate anula prezența.' }, { status: 403 });
+		}
 
 		// Ensure database connection with timeout
 		const connection = await connectDB();
@@ -101,8 +108,10 @@ export async function PATCH(
 			'attendance.confirmedBy': confirmed ? caller.clerkId : null
 		};
 
-		const registration = await Registration.findByIdAndUpdate(
-			registrationId,
+		// The registration must belong to the user in the path, so a request
+		// for one participant can never change another one's attendance.
+		const registration = await Registration.findOneAndUpdate(
+			{ _id: registrationId, userId },
 			updateData,
 			{ new: true, maxTimeMS: 5000 }
 		);

@@ -6,16 +6,34 @@ import { FaCalendarAlt, FaClock, FaMapMarkerAlt, FaChalkboardTeacher, FaUsers, F
 import { getIsRegisteredForWorkshop } from "../actions";
 import { Metadata } from 'next';
 import { InstagramPost } from "@/components/InstagramPost";
+import { notFound } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
+import { getAppSettings } from "@/lib/settings";
+import { getActiveEdition } from "@/lib/editions";
+import { holdsWorkshopTicket } from "@/lib/registration";
+import { currentEpochSeconds } from "@/lib/path-project";
+
+/**
+ * A workshop is public while the list is published, it belongs to the active
+ * edition and it is still active. Anything else is shown only to the people
+ * already registered for it, read-only.
+ */
+async function isPublished(workshop: Workshop & { editionId?: unknown }): Promise<boolean> {
+	const [settings, edition] = await Promise.all([getAppSettings(), getActiveEdition()]);
+	return Boolean(settings.workshopVisibleToPublic && edition
+		&& String(workshop.editionId ?? '') === edition._id && workshop.status === 'active');
+}
 
 // Generate dynamic metadata for SEO
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
 	const { id } = await params;
 	const workshop = await getWorkshopById(id) as Workshop | null;
 
-	if (!workshop) {
+	if (!workshop || !(await isPublished(workshop))) {
 		return {
 			title: 'Workshop negăsit - MIMESISS 2025',
 			description: 'Workshop-ul căutat nu există.',
+			robots: { index: false, follow: false },
 		};
 	}
 
@@ -87,7 +105,13 @@ export default async function WorkshopPage({ params }: { params: Promise<{ id: s
 	// Serialize the workshop data for client components
 	const wsJSON = JSON.parse(JSON.stringify(workshop));
 
-	const isRegistered = workshop ? await getIsRegisteredForWorkshop(workshop._id?.toString() ?? '') : false;
+	const [isRegistered, published, { userId }] = await Promise.all([
+		getIsRegisteredForWorkshop(workshop._id?.toString() ?? ''),
+		isPublished(workshop),
+		auth(),
+	]);
+	if (!published && !isRegistered) notFound();
+	const holdsTicket = userId ? await holdsWorkshopTicket(userId) : false;
 
 	const workshopDate = workshop.date ? new Date(workshop.date) : undefined;
 	const isConference = workshop.wsType === 'conferinta';
@@ -102,19 +126,23 @@ export default async function WorkshopPage({ params }: { params: Promise<{ id: s
 			<HeaderContent kicker="Congres · Activitate" title={`${wType}: ${workshop.title}`} />
 			<div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
 					{/* Hero Section */}
-					<div className="mimesiss-card p-8">
-						<div className="text-center mb-6">
-							<h2 className="text-3xl font-bold text-foreground mb-3">{workshop.title}</h2>
-							<p className="text-lg text-muted-foreground leading-relaxed">{workshop.description}</p>
-						</div>
+					<div className="mimesiss-card p-5 sm:p-8">
+						<h2 className="text-2xl sm:text-3xl font-bold text-foreground mb-4 text-center">{workshop.title}</h2>
 
-						{/* Registration Button */}
+						{/* Registration Button: above the description so it stays in view on phones */}
 						<div className="flex justify-center mb-6">
 							<WorkshopRegistrationButton
 								workshop={wsJSON}
 								isRegistered={isRegistered}
+								renderedAt={currentEpochSeconds()}
+								holdsTicket={holdsTicket}
+								readOnly={!published}
 							/>
-						</div>					{/* Status Badge */}
+						</div>
+
+						<p className="text-lg text-muted-foreground leading-relaxed text-center mb-6">{workshop.description}</p>
+
+						{/* Status Badge */}
 						<div className="flex justify-center">
 							<span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${workshop.status === 'active' ? 'bg-primary/10 text-accent border border-primary/20' :
 								workshop.status === 'completed' ? 'bg-green-100 text-green-800 border border-green-200' :
@@ -231,7 +259,7 @@ export default async function WorkshopPage({ params }: { params: Promise<{ id: s
 								<div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 									<div className="text-center p-4 bg-primary/5 rounded-lg border border-primary/10">
 										<div className="text-2xl font-bold text-accent mb-1">{workshop.maxParticipants}</div>
-										<div className="text-sm text-muted-foreground">Locuri disponibile</div>
+										<div className="text-sm text-muted-foreground">Locuri totale</div>
 									</div>
 
 									<div className="text-center p-4 bg-muted/30 rounded-lg">

@@ -9,7 +9,9 @@ import LoadingSpinner from '@/components/LoadingSpinner';
 export default function ProfilePage() {
   const { user: mongoUser, isLoading: isMongoUserLoading, error: mongoUserError, refetch } = useMongoUser();
 
-  if (isMongoUserLoading) {
+  // Only before the first load: a refetch after saving must not unmount the
+  // form and its success message.
+  if (isMongoUserLoading && !mongoUser) {
     return <LoadingSpinner text="Se încarcă profilul..." />;
   }
 
@@ -34,7 +36,7 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6">
       <ProfileHeader />
-      <ProfileForm />
+      <ProfileForm mongoUser={mongoUser} onSaved={refetch} />
       {mongoUser && <AccountInfo userType={mongoUser.userType} />}
     </div>
   );

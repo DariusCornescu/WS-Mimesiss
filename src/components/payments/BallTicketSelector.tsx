@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { FaArrowLeft, FaCheck, FaMinus, FaPlus, FaTicketAlt, FaClock } from 'react-icons/fa';
 import { getPublicTickets } from '@/app/payment/actions';
 import EmbeddedCheckout from './EmbeddedCheckout';
+import { useStepFocus } from './useStepFocus';
 
 export type PublicTicket = Awaited<ReturnType<typeof getPublicTickets>>[number];
 
@@ -29,7 +30,8 @@ export default function BallTicketSelector({
 }: BallTicketSelectorProps) {
   const router = useRouter();
   const [selectedTicket, setSelectedTicket] = useState<PublicTicket | null>(null);
-  const [quantity, setQuantity] = useState(1);
+  // Per ticket, so changing the quantity on one card leaves the others alone.
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [showCheckout, setShowCheckout] = useState(false);
   const [tickets, setTickets] = useState<PublicTicket[]>(() =>
     initialTickets ? filterBallTickets(initialTickets) : []
@@ -72,6 +74,11 @@ export default function BallTicketSelector({
     void loadTickets();
   }, [initialTickets, loadTickets]);
 
+  const ticketKey = (ticket: PublicTicket) => ticket._id || ticket.id || ticket.type;
+  const quantityOf = (ticket: PublicTicket) => quantities[ticketKey(ticket)] ?? 1;
+  const inCheckout = showCheckout && selectedTicket !== null;
+  const headingRef = useStepFocus<HTMLHeadingElement>(inCheckout ? 'checkout' : 'select');
+
   const handleSelectTicket = (ticket: PublicTicket) => {
     setSelectedTicket(ticket);
     setShowCheckout(true);
@@ -83,14 +90,17 @@ export default function BallTicketSelector({
 
   const clampQuantity = (val: number) =>
     Math.max(1, Math.min(val, remaining));
+  const changeQuantity = (ticket: PublicTicket, delta: number) =>
+    setQuantities((current) => ({ ...current, [ticketKey(ticket)]: clampQuantity((current[ticketKey(ticket)] ?? 1) + delta) }));
 
-  if (showCheckout && selectedTicket) {
+  if (inCheckout && selectedTicket) {
+    const quantity = quantityOf(selectedTicket);
     return (
       <div className="mx-auto max-w-lg space-y-6">
         <button
           type="button"
           onClick={() => setShowCheckout(false)}
-          className="flex items-center gap-2 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <FaArrowLeft className="h-3 w-3" aria-hidden="true" />
           Înapoi la selecția biletelor
@@ -98,7 +108,7 @@ export default function BallTicketSelector({
 
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Pasul 2 · Date de plată</p>
-          <h2 className="mt-2 text-2xl font-bold text-foreground">Finalizează plata</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="mt-2 scroll-mt-24 text-2xl font-bold text-foreground focus:outline-none">Finalizează plata</h2>
           <div className="mt-5 rounded-lg border border-border bg-muted/50 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -131,7 +141,7 @@ export default function BallTicketSelector({
           Bilete pentru bal
         </div>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Pasul 1 · Selectare</p>
-        <h2 className="mt-2 text-2xl font-bold text-foreground sm:text-3xl">Alege biletele pentru bal</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="mt-2 scroll-mt-24 text-2xl font-bold text-foreground focus:outline-none sm:text-3xl">Alege biletele pentru bal</h2>
         <p className="mt-2 leading-relaxed text-muted-foreground">
           Poți achiziționa până la <strong className="text-foreground">{ballMaxTicketsPerUser}</strong> bilete per persoană.
         </p>
@@ -227,7 +237,9 @@ export default function BallTicketSelector({
       {/* Ticket cards */}
       {remaining > 0 && isOpen && !ticketsLoading && !ticketsError && tickets.length > 0 && (
         <div className="mx-auto grid max-w-2xl gap-5">
-          {tickets.map((ticket) => (
+          {tickets.map((ticket) => {
+            const quantity = quantityOf(ticket);
+            return (
             <article
               key={ticket._id || ticket.id}
               className="relative rounded-lg border border-border bg-card p-6 transition-colors hover:border-accent/50"
@@ -255,7 +267,7 @@ export default function BallTicketSelector({
                   <button
                     type="button"
                     aria-label="Scade cantitatea"
-                    onClick={() => setQuantity((q) => clampQuantity(q - 1))}
+                    onClick={() => changeQuantity(ticket, -1)}
                     disabled={quantity <= 1}
                     className="flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                   >
@@ -265,7 +277,7 @@ export default function BallTicketSelector({
                   <button
                     type="button"
                     aria-label="Crește cantitatea"
-                    onClick={() => setQuantity((q) => clampQuantity(q + 1))}
+                    onClick={() => changeQuantity(ticket, 1)}
                     disabled={quantity >= remaining}
                     className="flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                   >
@@ -286,7 +298,8 @@ export default function BallTicketSelector({
                 {ticket.soldOut ? 'Epuizat' : `Cumpără ${quantity} bilet${quantity !== 1 ? 'e' : ''}`}
               </button>
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
 

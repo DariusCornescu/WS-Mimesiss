@@ -11,7 +11,7 @@ import { DownloadReportButton } from '@/components/admin/DownloadReportButton'
 import RecountParticipantsButton from '@/components/admin/RecountParticipantsButton'
 import SyncPathWorkshopsButton from '@/components/admin/SyncPathWorkshopsButton'
 import PageIntro from '@/components/ui/PageIntro'
-import { getRegistrations } from '@/app/admin/workshops/actions'
+import { registrationsByWorkshop } from '@/lib/workshop-registrations'
 import { pathWorkshops } from '@/lib/path-project'
 
 /** PATH workshops carry a slug; everything else belongs to the congress editions. */
@@ -48,16 +48,15 @@ export default async function AdminWorkshopsPage({ searchParams }: { searchParam
   const position = (workshop: { pathSlug?: string }) => programmeOrder.get(workshop.pathSlug ?? '') ?? Infinity
   const workshops = showCongress ? found : [...found].sort((a, b) => position(a) - position(b))
 
-  // Fetch registrations for all workshops and serialize
-  const workshopsWithRegistrations = await Promise.all(
-    workshops.map(async (workshop) => {
-      const registrations = await getRegistrations(workshop._id?.toString() || workshop.id || '')
-      return {
-        workshop: JSON.parse(JSON.stringify(workshop)),
-        registrations: JSON.parse(JSON.stringify(registrations)),
-      }
-    })
-  )
+  // The admin is authorized once above; registrations and their users for
+  // every workshop then load in two queries instead of an auth check and
+  // three queries per workshop.
+  const workshopIds = workshops.map(workshop => workshop._id?.toString() || workshop.id || '')
+  const registrationsById = await registrationsByWorkshop(workshopIds)
+  const workshopsWithRegistrations = workshops.map((workshop, index) => ({
+    workshop: JSON.parse(JSON.stringify(workshop)),
+    registrations: JSON.parse(JSON.stringify(registrationsById.get(workshopIds[index]) ?? [])),
+  }))
 
   return (
     <div className="space-y-6">

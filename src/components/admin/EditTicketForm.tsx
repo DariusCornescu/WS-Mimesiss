@@ -16,6 +16,10 @@ export default function EditTicketForm({ ticket }: EditTicketFormProps) {
 	const [error, setError] = useState<string | null>(null)
 	const [isPending, startTransition] = useTransition()
 	const router = useRouter()
+	// Entitlements are read live from the ticket type; once it has sold they
+	// stay as they are so buyers keep what they paid for.
+	const sold = ticket.sold ?? 0
+	const entitlementsLocked = sold > 0
 
 	async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
@@ -31,12 +35,18 @@ export default function EditTicketForm({ ticket }: EditTicketFormProps) {
 		const features = featuresString.split(',').map(f => f.trim()).filter(f => f.length > 0)
 		const type = formData.get('type') as string
 		const enabled = formData.get('enabled') === 'on'
-		const category = (formData.get('category') as 'workshop' | 'ball') || 'workshop'
-		const workshopAccess = formData.get('workshopAccess') === 'on'
+		const category = entitlementsLocked
+			? ticket.category || 'workshop'
+			: (formData.get('category') as 'workshop' | 'ball') || 'workshop'
+		const workshopAccess = entitlementsLocked
+			? ticket.workshopAccess === true
+			: formData.get('workshopAccess') === 'on'
 		const maxQuantityValue = formData.get('maxQuantity') as string
 		const maxQuantity = maxQuantityValue ? Number(maxQuantityValue) : null
 		const extraWorkshopsValue = formData.get('extraWorkshops') as string
-		const extraWorkshops = extraWorkshopsValue ? Number(extraWorkshopsValue) : 0
+		const extraWorkshops = entitlementsLocked
+			? ticket.extraWorkshops ?? 0
+			: extraWorkshopsValue ? Number(extraWorkshopsValue) : 0
 
 		// Get the ticket ID - use id property (not _id)
 		const ticketId = ticket.id || ticket._id
@@ -48,7 +58,7 @@ export default function EditTicketForm({ ticket }: EditTicketFormProps) {
 
 		startTransition(async () => {
 			try {
-				await updateTicket(ticketId, {
+				const result = await updateTicket(ticketId, {
 					title,
 					description,
 					price,
@@ -60,6 +70,10 @@ export default function EditTicketForm({ ticket }: EditTicketFormProps) {
 					workshopAccess,
 					extraWorkshops,
 				})
+				if (!result.success) {
+					setError(result.error)
+					return
+				}
 				router.push('/admin/tickets')
 			} catch (err) {
 				setError(err instanceof Error ? err.message : 'A apărut o eroare')
@@ -103,6 +117,12 @@ export default function EditTicketForm({ ticket }: EditTicketFormProps) {
 						</div>
 					</div>
 
+					{entitlementsLocked && (
+						<p id="entitlements-locked" className="mb-5 rounded-lg border border-accent/30 bg-accent/10 px-4 py-3 text-sm leading-6 text-foreground">
+							Biletul are deja {sold} {sold === 1 ? 'vânzare' : 'vânzări'} sau plăți în curs. Categoria, accesul la workshopuri și workshopurile suplimentare nu se mai pot schimba, ca participanții să păstreze ce au plătit. Pentru alte condiții, creează un bilet nou.
+						</p>
+					)}
+
 					<div className="grid gap-5 md:grid-cols-2">
 						<div>
 							<label htmlFor="title" className="mb-2 block text-sm font-semibold text-foreground">Titlu bilet <span className="text-destructive">*</span></label>
@@ -140,7 +160,7 @@ export default function EditTicketForm({ ticket }: EditTicketFormProps) {
 							<div className="grid grid-cols-2 gap-2">
 								{(['workshop', 'ball'] as const).map((category) => (
 									<label key={category} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-border bg-background/40 px-3 py-2 text-sm text-foreground transition hover:bg-muted/50">
-										<input type="radio" name="category" value={category} defaultChecked={(ticket.category || 'workshop') === category} disabled={isPending} className="h-4 w-4 accent-primary" />
+										<input type="radio" name="category" value={category} defaultChecked={(ticket.category || 'workshop') === category} disabled={isPending || entitlementsLocked} aria-describedby={entitlementsLocked ? 'entitlements-locked' : undefined} className="h-4 w-4 accent-primary" />
 										{category === 'workshop' ? 'Workshop' : 'Bal'}
 									</label>
 								))}
@@ -176,7 +196,7 @@ export default function EditTicketForm({ ticket }: EditTicketFormProps) {
 					</div>
 
 					<label className="mt-5 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3">
-						<input type="checkbox" id="workshopAccess" name="workshopAccess" disabled={isPending} defaultChecked={ticket.workshopAccess === true} className="h-4 w-4 rounded border-input bg-background accent-primary disabled:opacity-50" />
+						<input type="checkbox" id="workshopAccess" name="workshopAccess" disabled={isPending || entitlementsLocked} aria-describedby={entitlementsLocked ? 'entitlements-locked' : undefined} defaultChecked={ticket.workshopAccess === true} className="h-4 w-4 rounded border-input bg-background accent-primary disabled:opacity-50" />
 						<span className="text-sm font-medium text-foreground">
 							Permite înscrierea la workshopuri
 						</span>
@@ -186,7 +206,7 @@ export default function EditTicketForm({ ticket }: EditTicketFormProps) {
 						<label htmlFor="extraWorkshops" className="mb-2 block text-sm font-semibold text-foreground">
 							Workshopuri suplimentare
 						</label>
-						<input id="extraWorkshops" type="number" name="extraWorkshops" disabled={isPending} min="0" max="5" step="1" defaultValue={ticket.extraWorkshops ?? 0} className="mimesiss-input min-h-12 md:max-w-xs" />
+						<input id="extraWorkshops" type="number" name="extraWorkshops" disabled={isPending || entitlementsLocked} aria-describedby={entitlementsLocked ? 'entitlements-locked' : undefined} min="0" max="5" step="1" defaultValue={ticket.extraWorkshops ?? 0} className="mimesiss-input min-h-12 md:max-w-xs" />
 						<p className="mt-2 text-xs leading-5 text-muted-foreground">
 							Lasă 0 pentru un bilet obișnuit (2 workshopuri). Peste 0 și fără „Permite înscrierea la workshopuri”, biletul e un supliment: se cumpără doar după biletul de bază. Peste 0 și cu înscriere bifată, e un bilet complet care include direct workshopurile în plus (de exemplu o ofertă cu 3 workshopuri).
 						</p>

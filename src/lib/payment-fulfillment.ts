@@ -3,6 +3,7 @@ import type Stripe from 'stripe'
 import connectDB from '@/lib/mongodb'
 import { Payment, Counter, IssuedTicket, User } from '@/models'
 import { PaymentAttempt, type PaymentAttemptRecord } from '@/models/PaymentAttempt'
+import { releaseUnentitledRegistrations } from '@/lib/registration'
 
 class FulfillmentAlreadyComplete extends Error {}
 
@@ -149,6 +150,12 @@ export async function refundPayment(paymentIntentId: string): Promise<{ refunded
         { $set: { status: 'cancelled' } },
         { session },
       )
+      // Workshop seats belong to paying holders: give back the places this
+      // refund took away, in the same transaction as the refund itself.
+      for (const clerkId of new Set(payments.map(p => p.clerkId))) {
+        const released = await releaseUnentitledRegistrations(clerkId, session)
+        if (released.length > 0) console.warn(`Refund released ${released.length} workshop registration(s): ${released.join(', ')}`)
+      }
       result = { refunded: true, count: payments.length }
     })
   } finally {

@@ -16,8 +16,9 @@ export function DownloadReportButton() {
     try {
       const csvContent = await generateWorkshopsReport()
 
-      // Create blob and download
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+      // Create blob and download; the byte order mark lets Excel read the
+      // UTF-8 file with Romanian diacritics intact.
+      const blob = new Blob(['﻿', csvContent], { type: 'text/csv;charset=utf-8;' })
       const link = document.createElement('a')
       const url = URL.createObjectURL(blob)
 

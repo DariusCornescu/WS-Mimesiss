@@ -1,11 +1,11 @@
 {
-  "name": "MIMESISS - Military Medicine Scientific Session for Students",
-  "short_name": "MIMESISS",
-  "description": "Cea de-a V-a ediție a Sesiunii de Comunicări Științifice Medico-Militare",
+  "name": "ASMM — Asociația Studenților în Medicină Militară",
+  "short_name": "ASMM",
+  "description": "Proiectele, evenimentele și congresul MIMESISS ale Asociației Studenților în Medicină Militară.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#171415",
-  "theme_color": "#7D292F",
+  "theme_color": "#651B20",
   "orientation": "portrait-primary",
   "icons": [
     {

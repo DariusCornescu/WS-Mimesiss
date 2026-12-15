@@ -152,12 +152,23 @@ export async function resetAppSettings(): Promise<void> {
 
   const settings = await AppSettings.findOne()
 
+  // Every date window is cleared explicitly: an undefined value is dropped
+  // from $set, which would leave a past deadline blocking sales after a reset.
+  const defaults = {
+    ...DEFAULT_SETTINGS,
+    registrationStartTime: null,
+    registrationDeadline: null,
+    ticketSalesStartTime: null,
+    ballTicketAvailableFrom: null,
+    ballTicketAvailableTo: null,
+  }
+
   if (!settings) {
-    await AppSettings.create(DEFAULT_SETTINGS)
+    await AppSettings.create(defaults)
   } else {
     const updated = await AppSettings.findByIdAndUpdate(
       settings._id,
-      { $set: DEFAULT_SETTINGS },
+      { $set: defaults },
       { new: true }
     )
     if (!updated) {

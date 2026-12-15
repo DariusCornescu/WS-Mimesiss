@@ -50,7 +50,8 @@ export const ticketUpdateInput = z.object(ticketFields).partial()
 export const manualPaymentInput = z.object({
   clerkId: z.string({ message: 'clerkId este obligatoriu' }).trim().min(1, 'clerkId este obligatoriu').max(128),
   ticketId: objectId,
-  amount: z.number({ message: 'Suma trebuie să fie un număr întreg de bani' }).int('Suma trebuie să fie un număr întreg de bani').positive('Suma trebuie să fie pozitivă'),
+  // 0 records a complimentary ticket (speakers, volunteers).
+  amount: z.number({ message: 'Suma trebuie să fie un număr întreg de bani' }).int('Suma trebuie să fie un număr întreg de bani').min(0, 'Suma nu poate fi negativă'),
   currency: z.enum(['RON', 'EUR'], { message: 'Monedă invalidă' }).optional().default('RON'),
   status: z.enum(['pending', 'completed']).default('completed'),
   stripeSessionId: z.string().trim().min(1).max(255).optional(),
@@ -91,6 +92,19 @@ export const settingsInput = z.object({
   message: 'Oferta limitată are nevoie de ora de început și de ora de sfârșit.', path: ['offerStartsAt'],
 }).refine(settings => !settings.offerStartsAt || !settings.offerEndsAt || settings.offerEndsAt > settings.offerStartsAt, {
   message: 'Oferta limitată trebuie să se termine după ce începe.', path: ['offerEndsAt'],
+}).superRefine((settings, ctx) => {
+  // A window that closes before it opens silently blocks everyone.
+  const windows = [
+    ['registrationStartTime', 'registrationDeadline', 'Data de începere a înregistrărilor trebuie să fie înaintea datei limită.'],
+    ['ballTicketAvailableFrom', 'ballTicketAvailableTo', 'Începutul vânzării biletelor de bal trebuie să fie înaintea încheierii ei.'],
+  ] as const
+  for (const [start, end, message] of windows) {
+    const from = settings[start]
+    const to = settings[end]
+    if (from && to && from.getTime() >= to.getTime()) {
+      ctx.addIssue({ code: 'custom', path: [end], message })
+    }
+  }
 })
 
 /** Stored capacity for conferences, which have no seat limit. */
@@ -120,7 +134,8 @@ export const workshopInput = z.object({
 export const userRoleInput = z.object({
   userId: z.string({ message: 'ID utilizator invalid.' }).trim().min(1, 'ID utilizator invalid.').max(128),
   role: z.enum(['user', 'moderator', 'admin'], { message: 'Rol invalid.' }),
-  userType: z.union([z.literal(''), z.enum(['student', 'elev', 'rezident'])], { message: 'Tip utilizator invalid.' }).optional(),
+  // No empty value: a user without a type is sent back to profile completion.
+  userType: z.enum(['student', 'elev', 'rezident'], { message: 'Tip utilizator invalid.' }).optional(),
 })
 
 export const attendancePatchInput = z.object({

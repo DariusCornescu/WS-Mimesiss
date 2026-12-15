@@ -3,6 +3,7 @@ import { currentUser } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
 import { syncUserWithDatabase } from '@/lib/auth';
 import connectDB from '@/lib/mongodb';
+import { loginUrl } from '@/lib/return-to';
 
 export async function GET(
 	req: NextRequest,
@@ -13,14 +14,16 @@ export async function GET(
 		redirect('/dashboard');
 	}
 	const currentUserData = await currentUser();
+	const returnTo = `/qr/${encodeURIComponent(userId)}`;
 
-	// If no current user, redirect to profile
+	// Staff scanning while signed out (expired session, another browser) sign
+	// in and come straight back here for the role check.
 	if (!currentUserData) {
-		redirect('/congres/program');
+		redirect(loginUrl(returnTo));
 	}
 	await connectDB();
 
-	const userData = await syncUserWithDatabase(currentUserData);
+	const userData = await syncUserWithDatabase(currentUserData, { returnTo });
 
 	if (!userData) {
 		// If user not found, redirect to sign-in

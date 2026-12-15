@@ -81,7 +81,8 @@ async function readUpcomingEvents(limit: number): Promise<UpcomingEvent[]> {
         title: edition.title,
         projectTitle: project.title,
         summary: project.summary,
-        href: project.kind === 'congress' ? '/proiecte/mimesiss' : `/proiecte/${project.slug}`,
+        // An upcoming congress edition needs its participation pages, not the story of past editions.
+        href: project.kind === 'congress' ? '/congres' : `/proiecte/${project.slug}`,
         coverImage: project.coverImage,
         coverPositionX: project.coverPositionX ?? 50,
         coverPositionY: project.coverPositionY ?? 50,
