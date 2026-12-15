@@ -114,7 +114,13 @@
   .desktopNav, .signInLink, .signUpLink { display: none; }
   .authControls { margin-left: auto; width: auto; }
   .menuButton, .closeButton { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border: 1px solid hsl(var(--brand-sand) / .3); border-radius: 50%; color: hsl(var(--brand-ivory)); }
-  .congressNav { display: none; }
+  /* Congress section links: one row of chips that scrolls sideways under the header. */
+  .congressNav { position: relative; flex-wrap: nowrap; justify-content: flex-start; gap: 8px; padding: 8px 16px; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 16px; scrollbar-width: none; }
+  .congressNav::-webkit-scrollbar { display: none; }
+  .congressNav a { display: inline-flex; flex-shrink: 0; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid hsl(var(--brand-sand) / .3); border-radius: 999px; white-space: nowrap; font-weight: 600; }
+  .congressNav a[aria-current='page'] { border-color: hsl(var(--brand-ivory)); background: hsl(var(--brand-ivory)); color: hsl(var(--brand-deep)); box-shadow: none; }
+  .congressNav a[aria-current='page']:hover { color: hsl(var(--brand-deep)); }
+  .congressNav a:focus-visible { outline-offset: -3px; }
   .mobilePanel { color-scheme: dark; --background: var(--story-background); --foreground: var(--story-foreground); --muted: var(--story-muted); --muted-foreground: var(--story-muted-foreground); --border: var(--story-border); position: fixed; inset: 0 0 0 auto; width: min(420px, 100%); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; overflow: hidden; background: hsl(var(--background)); color: hsl(var(--foreground)); box-shadow: -14px 0 34px hsl(var(--background) / .25); }
   .mobilePanel[open] { display: flex; flex-direction: column; }
   .mobilePanel::backdrop { background: hsl(var(--background) / .75); }

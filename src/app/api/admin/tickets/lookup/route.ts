@@ -13,14 +13,23 @@ export async function GET(req: NextRequest) {
     const subject = staff.clerkId || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'staff'
     await limitRequests(subject, 'ticket-lookup', 120, 60)
 
+    // A scanned QR carries the ticket id; a ticket typed in at the door
+    // carries its printed number.
+    const idParam = req.nextUrl.searchParams.get('id')?.trim() ?? ''
     const numberParam = req.nextUrl.searchParams.get('number')?.trim() ?? ''
-    if (!/^\d{1,9}$/.test(numberParam) || Number(numberParam) < 1) {
+    if (idParam) {
+      if (!/^[a-fA-F0-9]{24}$/.test(idParam)) {
+        return NextResponse.json({ error: 'Invalid ticket id' }, { status: 400 })
+      }
+    } else if (!/^\d{1,9}$/.test(numberParam) || Number(numberParam) < 1) {
       return NextResponse.json({ error: 'Invalid ticket number' }, { status: 400 })
     }
 
     await connectDB()
 
-    const ticket = await IssuedTicket.findOne({ ticketNumber: Number(numberParam) }).lean()
+    const ticket = idParam
+      ? await IssuedTicket.findById(idParam).lean()
+      : await IssuedTicket.findOne({ ticketNumber: Number(numberParam) }).lean()
     if (!ticket) return NextResponse.json({ error: 'Bilet negăsit' }, { status: 404 })
 
     const owner = await User.findOne({ clerkId: ticket.clerkId }).lean() as IUser | null

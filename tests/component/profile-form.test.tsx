@@ -8,9 +8,8 @@ const reload = vi.fn()
 let clerkUser: Record<string, unknown>
 
 vi.mock('@clerk/nextjs', () => ({ useUser: () => ({ isLoaded: true, user: clerkUser }) }))
-vi.mock('../../src/app/dashboard/profile/actions', () => ({
-  updateProfile: vi.fn(async () => ({ success: true, message: 'Profilul a fost actualizat cu succes!' })),
-}))
+const updateProfile = vi.hoisted(() => vi.fn())
+vi.mock('../../src/app/dashboard/profile/actions', () => ({ updateProfile }))
 
 import ProfileForm from '../../src/components/ProfileForm'
 
@@ -22,6 +21,8 @@ const stored: User = {
 
 beforeEach(() => {
   reload.mockReset()
+  updateProfile.mockReset()
+  updateProfile.mockResolvedValue({ success: true, message: 'Profilul a fost actualizat cu succes!' })
   clerkUser = {
     reload,
     emailAddresses: [{ emailAddress: 'old@example.test' }, { emailAddress: 'primary@example.test' }],
@@ -49,5 +50,31 @@ describe('ProfileForm', () => {
     clerkUser = { ...clerkUser }
     rerender(<ProfileForm mongoUser={{ ...stored }} onSaved={onSaved} />)
     expect(screen.getByLabelText(/Telefon/)).toHaveValue('0711111111')
+  })
+
+  it('stops an invalid phone on the page, links the error and focuses the summary', async () => {
+    render(<ProfileForm mongoUser={stored} />)
+    const phone = screen.getByLabelText(/Telefon/)
+    fireEvent.change(phone, { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: /Salvează modificările/ }))
+
+    const summary = await screen.findByRole('alert')
+    expect(summary).toHaveFocus()
+    expect(updateProfile).not.toHaveBeenCalled()
+    expect(phone).toHaveAttribute('aria-invalid', 'true')
+    expect(phone).toHaveAccessibleDescription(expect.stringContaining('între 9 și 15 cifre'))
+
+    fireEvent.change(phone, { target: { value: '0722 123 456' } })
+    expect(phone).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('shows a refusal from the server in the summary', async () => {
+    updateProfile.mockResolvedValueOnce({ success: false, message: 'Prea multe încercări.' })
+    render(<ProfileForm mongoUser={stored} />)
+    fireEvent.click(screen.getByRole('button', { name: /Salvează modificările/ }))
+
+    const summary = await screen.findByRole('alert')
+    expect(summary).toHaveTextContent('Prea multe încercări.')
+    await waitFor(() => expect(summary).toHaveFocus())
   })
 })

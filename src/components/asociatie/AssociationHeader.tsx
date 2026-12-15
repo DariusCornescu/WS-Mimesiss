@@ -44,6 +44,7 @@ export default function AssociationHeader({ ticketHref }: { ticketHref?: string 
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuPanelRef = useRef<HTMLDialogElement>(null)
+  const congressNavRef = useRef<HTMLElement>(null)
   const refreshSessionRef = useRef<() => void>(() => {})
   const previousPathRef = useRef(pathname)
   const open = openPath === pathname
@@ -81,6 +82,15 @@ export default function AssociationHeader({ ticketHref }: { ticketHref?: string 
     const previous = previousPathRef.current
     previousPathRef.current = pathname
     if (previous !== pathname && !isPublicPath(previous)) refreshSessionRef.current()
+  }, [pathname])
+
+  // On phones the congress links are a horizontally scrolling chip row; keep the
+  // current page's chip in view without scrolling the page itself.
+  useEffect(() => {
+    const nav = congressNavRef.current
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return
+    nav.scrollLeft = current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2
   }, [pathname])
 
   const isPrimaryActive = (href: string) => (
@@ -168,7 +178,7 @@ export default function AssociationHeader({ ticketHref }: { ticketHref?: string 
       </div>
 
       {inCongress && (
-        <nav className={styles.congressNav} aria-label="Navigație congres">
+        <nav ref={congressNavRef} className={styles.congressNav} aria-label="Navigație congres">
           {congressLinks.map(({ href, label }) => (
             <Link key={href} href={href} aria-current={isCongressActive(href) ? 'page' : undefined}>
               {label}

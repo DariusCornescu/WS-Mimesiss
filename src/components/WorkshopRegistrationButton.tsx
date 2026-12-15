@@ -1,7 +1,7 @@
 'use client'
 
 import type { Workshop } from '@/types/models'
-import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { FaCheckCircle } from 'react-icons/fa'
 import { useToast } from '@/components/ui/ToastProvider'
@@ -36,14 +36,15 @@ function Spinner() {
 
 function RegisteredBadge() {
   return (
-    <p className="flex items-center justify-center gap-2 rounded-md border border-secondary/30 bg-secondary/10 px-4 py-2 text-sm font-medium text-secondary" role="status">
-      <FaCheckCircle aria-hidden="true" />
+    <p className="flex items-center justify-center gap-2 rounded-lg border border-success/40 bg-success/10 px-4 py-2.5 text-sm font-medium text-foreground" role="status">
+      <FaCheckCircle className="text-success" aria-hidden="true" />
       Ești înscris la această activitate
     </p>
   )
 }
 
-const closedClass = 'w-full text-center py-2 px-4 bg-muted text-muted-foreground rounded-md border border-border'
+const closedClass = 'w-full rounded-lg border border-border bg-muted px-4 py-3 text-center text-sm text-muted-foreground'
+const ctaClass = 'btn-primary w-full'
 const buyLinkClass = 'font-semibold text-accent underline underline-offset-4 hover:text-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm'
 
 export function WorkshopRegistrationButton({
@@ -61,6 +62,11 @@ export function WorkshopRegistrationButton({
   const { globalRegistrationEnabled, allowCancelRegistration, registrationStartTime, registrationDeadline } = useAppSettings()
   const [isPending, startTransition] = useTransition()
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [confirmingCancel, setConfirmingCancel] = useState(false)
+  const cancelTrigger = useRef<HTMLButtonElement>(null)
+  const keepButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  const confirmId = useId()
   const { showToast } = useToast()
 
   // The clock ticks every second, so the button changes state exactly when
@@ -85,10 +91,29 @@ export function WorkshopRegistrationButton({
     router.refresh()
   }, [phase, router])
 
+  // Focus follows the confirm step: in to the safe choice, back to the trigger.
+  useEffect(() => {
+    if (confirmingCancel) keepButton.current?.focus()
+    else if (returnFocus.current) cancelTrigger.current?.focus()
+    returnFocus.current = false
+  }, [confirmingCancel])
+
+  // A finished cancellation (or a new registration) starts from a clean step.
+  const [registeredBefore, setRegisteredBefore] = useState(isRegistered)
+  if (registeredBefore !== isRegistered) {
+    setRegisteredBefore(isRegistered)
+    setConfirmingCancel(false)
+  }
+
+  function closeConfirm() {
+    returnFocus.current = true
+    setConfirmingCancel(false)
+  }
+
   // Show loading state while user data is loading
   if (isLoadingUser) {
     return (
-      <div className="w-full text-center py-2 px-4 bg-muted text-muted-foreground rounded-md border border-border">
+      <div className={`${closedClass} flex items-center justify-center gap-2`} role="status">
         <Spinner /> Se încarcă...
       </div>
     )
@@ -97,7 +122,7 @@ export function WorkshopRegistrationButton({
   // Signed in but onboarding unfinished: send them to finish it, then back here
   if (profileMissing) {
     return (
-      <Link href={completeProfileUrl(pathname)} className="w-full font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground">
+      <Link href={completeProfileUrl(pathname)} className={ctaClass}>
         Completează-ți profilul pentru a te înregistra
       </Link>
     )
@@ -106,7 +131,7 @@ export function WorkshopRegistrationButton({
   // Show error state if user data failed to load
   if (error) {
     return (
-      <div className="w-full text-center py-2 px-4 bg-destructive/10 text-destructive rounded-md border border-destructive/30">
+      <div className="w-full rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-center text-sm text-foreground" role="alert">
         Eroare la încărcarea datelor utilizatorului
       </div>
     )
@@ -115,7 +140,7 @@ export function WorkshopRegistrationButton({
   // If no user is logged in, show a link to register or login
   if (!mongoUser) {
     return (
-      <Link href={loginUrl(pathname)} className="w-full font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground">
+      <Link href={loginUrl(pathname)} className={ctaClass}>
         Autentifică-te pentru a te înregistra
       </Link>
     )
@@ -150,7 +175,7 @@ export function WorkshopRegistrationButton({
   // Show closed message if deadline has passed (ONLY for workshops, affects everyone)
   if (isAfterDeadline) {
     return withStatus(
-      <div className="w-full text-center py-2 px-4 bg-destructive/10 text-destructive rounded-md border border-destructive/30">
+      <div className={closedClass}>
         Înregistrările la workshop-uri s-au încheiat
       </div>,
     )
@@ -166,7 +191,7 @@ export function WorkshopRegistrationButton({
     return (
       <div className="w-full space-y-2 text-center">
         <div className={closedClass} aria-disabled="true">Ai nevoie de un bilet cu acces la workshopuri</div>
-        <Link href="/payment" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition duration-200 hover:bg-primary/90">
+        <Link href="/payment" className={ctaClass}>
           Cumpără bilet pentru a te înscrie
         </Link>
       </div>
@@ -227,38 +252,48 @@ export function WorkshopRegistrationButton({
     })
   }
 
+  const submitLabel = isPending ? 'Se procesează...'
+    : isFull && !isRegistered ? 'Workshop complet'
+      : isRegistered ? 'Da, anulează'
+        : 'Înregistrează-te acum'
+
+  const form = (
+    <form action={handleRegistration} className={isRegistered ? 'flex-1' : undefined}>
+      <input type="hidden" name="workshopId" value={workshop._id?.toString()} />
+      <input type="hidden" name="action" value={isRegistered ? 'cancel' : 'register'} />
+      <button
+        type="submit"
+        disabled={isPending || (isFull && !isRegistered)}
+        aria-busy={isPending || undefined}
+        className={`w-full ${isRegistered ? 'btn-danger' : 'btn-primary'} ${isPending ? 'cursor-wait' : ''}`}
+      >
+        {isPending && <Spinner />}
+        {submitLabel}
+      </button>
+    </form>
+  )
+
   return withStatus(
     <>
-      <form action={handleRegistration}>
-        <input type="hidden" name="workshopId" value={workshop._id?.toString()} />
-        <input
-          type="hidden"
-          name="action"
-          value={isRegistered ? 'cancel' : 'register'}
-        />
-        <button
-          type="submit"
-          disabled={isPending || (isFull && !isRegistered)}
-          className={`w-full font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center gap-2 ${isPending ? 'bg-muted text-muted-foreground border border-border cursor-wait' :
-              isFull && !isRegistered
-                ? 'bg-muted text-muted-foreground border border-border cursor-not-allowed'
-                : isRegistered
-                  ? 'bg-destructive hover:bg-destructive/90 text-destructive-foreground'
-                  : 'bg-primary hover:bg-primary/90 text-primary-foreground'
-            }`}
-        >
-          {isPending && <Spinner />}
-          {isPending ? 'Se procesează...' :
-            isFull && !isRegistered
-              ? 'Workshop complet'
-              : isRegistered
-                ? 'Anulează înregistrarea'
-                : 'Înregistrează-te acum'
-          }
+      {isRegistered && !confirmingCancel ? (
+        <button ref={cancelTrigger} type="button" className="btn-secondary w-full" onClick={() => setConfirmingCancel(true)}>
+          Anulează înregistrarea
         </button>
-      </form>
+      ) : isRegistered ? (
+        <div role="group" aria-labelledby={confirmId} className="space-y-3" data-state="confirming">
+          <p id={confirmId} className="text-sm leading-6 text-foreground">
+            Anulezi înscrierea? Locul tău se eliberează pentru alt participant.
+          </p>
+          <div className="flex gap-2">
+            <button ref={keepButton} type="button" className="btn-secondary flex-1" disabled={isPending} onClick={closeConfirm}>
+              Păstrează locul
+            </button>
+            {form}
+          </div>
+        </div>
+      ) : form}
       {notice && (
-        <p className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-foreground" role="alert">
+        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground" role="alert">
           {notice.message}{' '}
           <Link href="/payment" className={buyLinkClass}>
             {notice.code === 'ticket_required' ? 'Cumpără bilet' : 'Vezi biletele disponibile'}

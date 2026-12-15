@@ -32,9 +32,9 @@ describe('SimpleUserQRCode', () => {
 describe('TicketQRPopover', () => {
   it('reports a QR failure inline and keeps the dialog closed', async () => {
     toDataURL.mockRejectedValueOnce(new Error('boom'))
-    render(<TicketQRPopover ticketId="t1" ticketLabel="Bilet #0001" />)
+    render(<TicketQRPopover qrPath="/ticket/t1" ticketLabel="Bilet #0001" eventLabel="Bal" title="Bilet" number="0001" />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Arată codul QR pentru Bilet #0001' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Arată la intrare: Bilet #0001' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Nu am putut genera codul QR')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

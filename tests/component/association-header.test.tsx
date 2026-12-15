@@ -234,6 +234,23 @@ describe('AssociationHeader congress navigation', () => {
     expect(within(group).getByRole('link', { name: 'Program' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('scrolls the chip row so the current congress page is in view on phones', async () => {
+    // Model a narrow chip row: 300px visible out of 900px, each chip 100px wide.
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      const index = Array.from(this.parentElement?.children ?? []).indexOf(this)
+      return index * 100
+    })
+    await renderHeader({ pathname: '/congres/gallery' })
+
+    const congressNav = screen.getByRole('navigation', { name: 'Navigație congres' })
+    expect(within(congressNav).getByRole('link', { name: 'Galerie' })).toHaveAttribute('aria-current', 'page')
+    // "Galerie" is the sixth chip (left edge 500px); centring it needs 500 - (300 - 100) / 2.
+    expect(congressNav.scrollLeft).toBe(400)
+  })
+
   it('omits the congress sub-navigation outside the congress section', async () => {
     await renderHeader({ pathname: '/despre' })
 
