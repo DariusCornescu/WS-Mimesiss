@@ -7,6 +7,7 @@ import {
   FaBars,
   FaCalendarAlt,
   FaChartBar,
+  FaClipboardList,
   FaCogs,
   FaCreditCard,
   FaHome,
@@ -21,6 +22,7 @@ import type { IconType } from 'react-icons'
 import type { User } from '@/types/models'
 import SignOutButton from '@/components/dashboard/signOutButton'
 import { useAppSettings } from '@/contexts/AppSettingsContext'
+import { PATH_CHOICE_HREF, PATH_HREF } from '@/lib/path-project'
 import styles from './DashboardSidebar.module.css'
 
 interface DashboardSidebarProps {
@@ -49,7 +51,7 @@ function isCurrentPath(pathname: string, href: string) {
 
 export default function DashboardSidebar({ user }: DashboardSidebarProps) {
   const pathname = usePathname()
-  const { eventMode } = useAppSettings()
+  const { eventMode, globalRegistrationEnabled } = useAppSettings()
   const [mobileOpen, setMobileOpen] = useState(false)
 
   const accountLinks: NavigationItem[] = [
@@ -60,7 +62,10 @@ export default function DashboardSidebar({ user }: DashboardSidebarProps) {
       : []),
     { href: '/dashboard/tickets', icon: FaTicketAlt, label: 'Biletele mele' },
     ...(eventMode !== 'ball'
-      ? [{ href: '/congres/workshops', icon: FaCalendarAlt, label: 'Workshopuri' }]
+      // The choice page exists only while the organisers keep choosing switched on.
+      ? [globalRegistrationEnabled
+        ? { href: PATH_CHOICE_HREF, icon: FaCalendarAlt, label: 'Alege workshopurile' }
+        : { href: PATH_HREF, icon: FaCalendarAlt, label: 'Workshopuri' }]
       : []),
     { href: '/payment', icon: FaCreditCard, label: 'Cumpără bilet' },
   ]
@@ -68,6 +73,7 @@ export default function DashboardSidebar({ user }: DashboardSidebarProps) {
   const adminLinks: NavigationItem[] = [
     { href: '/admin', icon: FaChartBar, label: 'Prezentare admin' },
     { href: '/admin/workshops', icon: FaCalendarAlt, label: 'Workshopuri' },
+    { href: '/admin/path', icon: FaClipboardList, label: 'Înscrieri PATH' },
     { href: '/admin/proiecte', icon: FaProjectDiagram, label: 'Proiecte și anunțuri' },
     { href: '/admin/galerie', icon: FaImages, label: 'Galerie MIMESISS' },
     { href: '/admin/parteneri', icon: FaUsers, label: 'Parteneri și sponsori' },
