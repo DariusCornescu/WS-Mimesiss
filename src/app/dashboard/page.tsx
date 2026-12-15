@@ -10,6 +10,7 @@ import PageIntro from '@/components/ui/PageIntro'
 import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder'
 import { missingPurchaseDetails } from '@/lib/registration-profile'
 import { roleLabel, userTypeLabel } from '@/lib/dashboard-display'
+import { PATH_CHOICE_HREF, PATH_HREF } from '@/lib/path-project'
 
 /**
  * The personal QR opens the staff attendance page, which lists only
@@ -136,7 +137,7 @@ export default async function DashboardPage() {
               Biletele mele
             </Link>
             {!isBallMode && (
-              <Link href="/congres/workshops"
+              <Link href={appSettings?.globalRegistrationEnabled ? PATH_CHOICE_HREF : PATH_HREF}
                 className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-primary-foreground bg-primary hover:bg-primary/90"
               >
                 <FaCalendarAlt className="mr-2 h-4 w-4" />
