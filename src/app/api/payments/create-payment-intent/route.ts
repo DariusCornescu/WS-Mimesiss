@@ -1,7 +1,7 @@
 import { currentUser } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server'
 import { parseWith, paymentIntentInput } from '@/lib/validation'
-import { reservePayment, intentForAttempt } from '@/lib/payment-attempts'
+import { reservePayment, checkoutIntent } from '@/lib/payment-attempts'
 import { requireSameOrigin, limitRequests, readSmallJson, requestErrorResponse, RequestError } from '@/lib/request-security'
 
 export async function POST(request: Request) {
@@ -12,9 +12,14 @@ export async function POST(request: Request) {
     await limitRequests(user.id, 'payment-create')
     const parsed = parseWith(paymentIntentInput, await readSmallJson(request))
     if (!parsed.ok) throw new RequestError(400, parsed.error)
-    const attempt = await reservePayment(user.id, parsed.data.ticketId, parsed.data.quantity, parsed.data.addOnTicketId)
-    const intent = await intentForAttempt(attempt)
-    if (['succeeded', 'processing', 'canceled'].includes(intent.status)) throw new RequestError(409, 'Plata a fost deja procesată. Actualizează pagina pentru starea biletelor.')
+    const { attempt, intent } = await checkoutIntent(await reservePayment(user.id, parsed.data.ticketId, parsed.data.quantity, parsed.data.addOnTicketId))
+    if (intent.status === 'succeeded' || intent.status === 'processing') {
+      // The buyer already paid for this choice: send them to its status, not to a second payment.
+      return NextResponse.json(
+        { error: 'Plata pentru acest bilet a fost deja trimisă. Verifică starea ei înainte de a plăti din nou.', code: 'payment_processed', paymentIntentId: intent.id },
+        { status: 409, headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
     // The buyer's own profile name, so the payment form can send it as the billing name.
     return NextResponse.json(
       { clientSecret: intent.client_secret, ...(attempt.buyerName ? { buyerName: attempt.buyerName } : {}) },

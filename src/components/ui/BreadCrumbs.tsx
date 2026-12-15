@@ -13,7 +13,7 @@ export default function BreadCrumbs({ items = [] }: { items?: Crumb[] }) {
 				<li className="inline-flex items-center">
 					<Link
 						href="/"
-						className="inline-flex items-center text-sm font-medium text-foreground hover:text-accent underline"
+						className="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:text-accent underline"
 					>
 						Acasă
 					</Link>
@@ -24,7 +24,7 @@ export default function BreadCrumbs({ items = [] }: { items?: Crumb[] }) {
 						{item.href ? (
 							<Link
 								href={item.href}
-								className="text-sm font-medium text-foreground hover:text-accent"
+								className="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:text-accent"
 							>
 								{item.label}
 							</Link>

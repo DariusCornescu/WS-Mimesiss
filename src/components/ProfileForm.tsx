@@ -1,18 +1,14 @@
 'use client'
 
-import { useState, useTransition, useEffect } from 'react';
+import { useState, useTransition, useEffect, useRef } from 'react';
 import { useUser } from '@clerk/nextjs';
-import { FaSave, FaEnvelope, FaUser, FaPhone, FaUniversity, FaMapMarkerAlt } from 'react-icons/fa';
+import Link from 'next/link';
 import { updateProfile } from '../app/dashboard/profile/actions';
-import { UserType } from '@/types/models';
-import { useMongoUser } from '@/hooks/useMongoUser';
-import { studyYears } from '@/lib/registration-profile';
-import Card from '@/components/ui/Card';
-import FormMessage from '@/components/FormMessage';
-
-const inputClass = 'block min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary sm:text-sm';
-const labelClass = 'mb-2 block text-sm font-medium text-foreground';
-const required = <span className="text-destructive" aria-hidden="true"> *</span>;
+import { UserType, type User } from '@/types/models';
+import { normalizePhone, studyYears } from '@/lib/registration-profile';
+import Field from '@/components/ui/Field';
+import ErrorSummary, { type FormIssue } from '@/components/ui/ErrorSummary';
+import { useReturnTo } from '@/hooks/useReturnTo';
 
 /** Labels of the study fields change with the participant's category. */
 const STUDY_LABELS: Record<UserType, { institution: string; institutionHint: string; unit: string; unitHint: string; year: string }> = {
@@ -28,7 +24,28 @@ const CATEGORIES: { value: UserType; label: string }[] = [
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const yearLabel = (userType: UserType, year: number) => userType === 'elev' ? `a ${ROMAN[year]}-a` : `Anul ${ROMAN[year]}`;
 
-export default function ProfileForm() {
+type FieldName = 'firstName' | 'lastName' | 'phone' | 'institution';
+type FieldErrors = Partial<Record<FieldName, string>>;
+
+/** Mirrors the server rules in registration-profile so most mistakes never leave the page. */
+function validate(values: Record<FieldName, string>, institutionLabel: string): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!values.firstName.trim()) errors.firstName = 'Completează prenumele.';
+  if (!values.lastName.trim()) errors.lastName = 'Completează numele.';
+  if (!values.phone.trim()) errors.phone = 'Completează numărul de telefon.';
+  else if (normalizePhone(values.phone) === null) errors.phone = 'Numărul de telefon trebuie să aibă între 9 și 15 cifre.';
+  if (values.institution.trim().length < 2) errors.institution = `Completează câmpul „${institutionLabel}”.`;
+  return errors;
+}
+
+interface ProfileFormProps {
+  /** Loaded once by the page, so the form and the account summary share one record. */
+  mongoUser: User | null;
+  /** Called after a successful save so the page can reload the record. */
+  onSaved?: () => void;
+}
+
+export default function ProfileForm({ mongoUser, onSaved }: ProfileFormProps) {
   const { isLoaded, user } = useUser();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -40,12 +57,19 @@ export default function ProfileForm() {
   const [city, setCity] = useState('');
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [serverError, setServerError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [failedSubmits, setFailedSubmits] = useState(0);
 
-  const { user: mongoUser } = useMongoUser();
+  // Set when the visitor came from checkout (?redirect_url=/payment).
+  const returnTo = useReturnTo();
+  // Seed the fields once per account. Re-seeding whenever the Clerk user or the
+  // record changes (e.g. after user.reload()) reverted just-saved edits.
+  const seededFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (user && mongoUser) {
+    if (mongoUser && seededFor.current !== mongoUser.clerkId) {
+      seededFor.current = mongoUser.clerkId;
       setFirstName(mongoUser.firstName ?? '');
       setLastName(mongoUser.lastName ?? '');
       setUserType((mongoUser.userType as UserType | undefined) ?? 'student');
@@ -55,7 +79,7 @@ export default function ProfileForm() {
       setStudyYear(mongoUser.studyYear ? String(mongoUser.studyYear) : '');
       setCity(mongoUser.city ?? '');
     }
-  }, [user, mongoUser]);
+  }, [mongoUser]);
 
   const changeCategory = (next: UserType) => {
     setUserType(next);
@@ -63,25 +87,48 @@ export default function ProfileForm() {
     if (!studyYears(next).includes(Number(studyYear))) setStudyYear('');
   };
 
+  const labels = STUDY_LABELS[userType];
+
+  // Fixing a field clears its message right away; the summary keeps the rest.
+  const clearError = (name: FieldName) => {
+    if (!fieldErrors[name]) return;
+    setFieldErrors(current => {
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+  };
+
   // Submitted by hand rather than through the form's `action`: React resets a
   // form after an action, which blanks the controlled year <select>.
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setMessage('');
+    setServerError('');
+
+    const errors = validate({ firstName, lastName, phone, institution }, labels.institution);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setFailedSubmits(count => count + 1);
+      return;
+    }
+
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
-      setError('');
-      setMessage('');
       try {
         const result = await updateProfile(formData);
         if (!result.success) {
-          setError(result.message);
+          setServerError(result.message);
+          setFailedSubmits(count => count + 1);
           return;
         }
         setMessage(result.message);
+        onSaved?.();
         await user?.reload();
       } catch (err) {
         console.error('Error updating profile:', err);
-        setError('A apărut o eroare la actualizarea profilului.');
+        setServerError('A apărut o eroare la actualizarea profilului.');
+        setFailedSubmits(count => count + 1);
       }
     });
   };
@@ -90,70 +137,66 @@ export default function ProfileForm() {
     return null;
   }
 
-  const labels = STUDY_LABELS[userType];
+  const issues: FormIssue[] = serverError
+    ? [{ message: serverError }]
+    : (['firstName', 'lastName', 'phone', 'institution'] as const)
+        .filter(name => fieldErrors[name])
+        .map(name => ({ fieldId: name, message: fieldErrors[name]! }));
+
+  const sectionClass = 'rounded-xl border border-border bg-card p-4 sm:p-6';
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      <ErrorSummary issues={issues} focusKey={failedSubmits} />
+
       <div aria-live="polite">
-        {message && <FormMessage message={message} type="success" />}
-        {error && <FormMessage message={error} type="error" />}
+        {message && (
+          <div className="rounded-lg border border-success/40 bg-success/10 px-4 py-3 text-sm text-foreground">
+            <p>{message}</p>
+            {returnTo && (
+              <Link href={returnTo} className="btn-primary mt-3 w-full sm:w-auto">
+                {returnTo.startsWith('/payment') ? 'Continuă la plată' : 'Continuă'}
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
-      <Card className="px-4 py-5 sm:p-6">
-        <h2 className="text-lg font-semibold text-foreground">Date personale</h2>
+      <section aria-labelledby="profile-personal" className={sectionClass}>
+        <h2 id="profile-personal" className="text-lg font-semibold text-foreground">Date personale</h2>
         <p className="mt-1 text-sm text-muted-foreground">Numele apare pe bilet și pe diploma de participare.</p>
 
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="firstName" className={labelClass}>Prenume{required}</label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <FaUser className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              </div>
-              <input id="firstName" name="firstName" type="text" autoComplete="given-name" required maxLength={100} value={firstName} onChange={(e) => setFirstName(e.target.value)} className={`${inputClass} pl-10`} placeholder="Introduceți prenumele" />
-            </div>
-          </div>
+          <Field id="firstName" label="Prenume" required error={fieldErrors.firstName}>
+            {control => <input {...control} name="firstName" type="text" autoComplete="given-name" required maxLength={100} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError('firstName'); }} className="field" />}
+          </Field>
 
-          <div>
-            <label htmlFor="lastName" className={labelClass}>Nume{required}</label>
-            <input id="lastName" name="lastName" type="text" autoComplete="family-name" required maxLength={100} value={lastName} onChange={(e) => setLastName(e.target.value)} className={inputClass} placeholder="Introduceți numele" />
-          </div>
+          <Field id="lastName" label="Nume" required error={fieldErrors.lastName}>
+            {control => <input {...control} name="lastName" type="text" autoComplete="family-name" required maxLength={100} value={lastName} onChange={(e) => { setLastName(e.target.value); clearError('lastName'); }} className="field" />}
+          </Field>
 
-          <div>
-            <label htmlFor="email" className={labelClass}>Adresa de email</label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <FaEnvelope className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              </div>
-              <input id="email" name="email" type="email" value={user?.emailAddresses[0]?.emailAddress || ''} disabled aria-describedby="email-hint" className={`${inputClass} cursor-not-allowed bg-muted pl-10 text-muted-foreground`} />
-            </div>
-            <p id="email-hint" className="mt-1 text-xs text-muted-foreground">Adresa de email nu poate fi modificată din această pagină.</p>
-          </div>
+          <Field id="email" label="Adresa de email" description="Se schimbă doar din setările contului de autentificare.">
+            {control => <input {...control} name="email" type="email" value={user?.primaryEmailAddress?.emailAddress || ''} disabled className="field" />}
+          </Field>
 
-          <div>
-            <label htmlFor="phone" className={labelClass}>Telefon{required}</label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <FaPhone className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              </div>
-              <input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" required maxLength={25} value={phone} onChange={(e) => setPhone(e.target.value)} aria-describedby="phone-hint" className={`${inputClass} pl-10`} placeholder="07xx xxx xxx" />
-            </div>
-            <p id="phone-hint" className="mt-1 text-xs text-muted-foreground">Îl folosim doar pentru anunțuri urgente legate de eveniment.</p>
-          </div>
+          <Field id="phone" label="Telefon" required description="Doar pentru anunțuri urgente despre eveniment." error={fieldErrors.phone}>
+            {control => <input {...control} name="phone" type="tel" inputMode="tel" autoComplete="tel" required maxLength={25} value={phone} onChange={(e) => { setPhone(e.target.value); clearError('phone'); }} className="field" placeholder="07xx xxx xxx" />}
+          </Field>
         </div>
-      </Card>
+      </section>
 
-      <Card className="px-4 py-5 sm:p-6">
-        <h2 className="text-lg font-semibold text-foreground">Studii</h2>
+      <section aria-labelledby="profile-studies" className={sectionClass}>
+        <h2 id="profile-studies" className="text-lg font-semibold text-foreground">Studii</h2>
         <p className="mt-1 text-sm text-muted-foreground">Câmpurile de mai jos se schimbă după categoria aleasă.</p>
 
         <fieldset className="mt-5">
-          <legend className={labelClass}>Categorie{required}</legend>
+          <legend className="mb-1.5 text-sm font-medium text-foreground">Categorie<span className="ml-0.5 text-muted-foreground" aria-hidden="true">*</span></legend>
           <div className="grid grid-cols-3 gap-2">
             {CATEGORIES.map(({ value, label }) => (
               <label
                 key={value}
-                className={`flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-sm font-semibold transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${userType === value ? 'border-accent/60 bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}
+                data-checked={userType === value ? '' : undefined}
+                className="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border border-border bg-background px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring data-[checked]:border-accent data-[checked]:bg-accent/10 data-[checked]:text-foreground motion-reduce:transition-none"
               >
                 <input type="radio" name="userType" value={value} checked={userType === value} onChange={() => changeCategory(value)} className="sr-only" />
                 {label}
@@ -163,64 +206,44 @@ export default function ProfileForm() {
         </fieldset>
 
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label htmlFor="institution" className={labelClass}>{labels.institution}{required}</label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <FaUniversity className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              </div>
-              <input id="institution" name="institution" type="text" autoComplete="organization" required minLength={2} maxLength={150} value={institution} onChange={(e) => setInstitution(e.target.value)} className={`${inputClass} pl-10`} placeholder={labels.institutionHint} />
-            </div>
-          </div>
+          <Field id="institution" label={labels.institution} required className="sm:col-span-2" error={fieldErrors.institution}>
+            {control => <input {...control} name="institution" type="text" autoComplete="organization" required minLength={2} maxLength={150} value={institution} onChange={(e) => { setInstitution(e.target.value); clearError('institution'); }} className="field" placeholder={labels.institutionHint} />}
+          </Field>
 
-          <div>
-            <label htmlFor="studyUnit" className={labelClass}>{labels.unit}</label>
-            <input id="studyUnit" name="studyUnit" type="text" maxLength={150} value={studyUnit} onChange={(e) => setStudyUnit(e.target.value)} className={inputClass} placeholder={labels.unitHint} />
-          </div>
+          <Field id="studyUnit" label={labels.unit}>
+            {control => <input {...control} name="studyUnit" type="text" maxLength={150} value={studyUnit} onChange={(e) => setStudyUnit(e.target.value)} className="field" placeholder={labels.unitHint} />}
+          </Field>
 
-          <div>
-            <label htmlFor="studyYear" className={labelClass}>{labels.year}</label>
-            <select id="studyYear" name="studyYear" value={studyYear} onChange={(e) => setStudyYear(e.target.value)} className={inputClass}>
-              <option value="">Alege…</option>
-              {studyYears(userType).map(year => <option key={year} value={year}>{yearLabel(userType, year)}</option>)}
-            </select>
-          </div>
+          <Field id="studyYear" label={labels.year}>
+            {control => (
+              <select {...control} name="studyYear" value={studyYear} onChange={(e) => setStudyYear(e.target.value)} className="field">
+                <option value="">Alege…</option>
+                {studyYears(userType).map(year => <option key={year} value={year}>{yearLabel(userType, year)}</option>)}
+              </select>
+            )}
+          </Field>
 
-          <div>
-            <label htmlFor="city" className={labelClass}>Oraș</label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <FaMapMarkerAlt className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              </div>
-              <input id="city" name="city" type="text" autoComplete="address-level2" maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} className={`${inputClass} pl-10`} placeholder="Ex.: București" />
-            </div>
-          </div>
+          <Field id="city" label="Oraș">
+            {control => <input {...control} name="city" type="text" autoComplete="address-level2" maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} className="field" placeholder="Ex.: București" />}
+          </Field>
         </div>
-      </Card>
+      </section>
 
-      <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-muted-foreground">
-          Câmpurile marcate cu <span className="text-destructive">*</span> sunt obligatorii pentru a cumpăra bilet.
+      {/* Pinned above the tab bar on phones so saving never needs a scroll back. */}
+      <div className="sticky bottom-[var(--tabbar-h)] z-10 -mx-5 border-t border-border bg-background/95 px-5 py-3 sm:static sm:mx-0 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
+        <p className="hidden text-sm text-muted-foreground sm:block">
+          Câmpurile marcate cu * sunt necesare pentru a cumpăra bilet.
         </p>
-        <button
-          type="submit"
-          disabled={isPending}
-          aria-busy={isPending}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-accent/50 bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
-        >
+        <button type="submit" disabled={isPending} aria-busy={isPending} className="btn-primary w-full sm:w-auto">
           {isPending ? (
             <>
-              <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
-              Se salvează...
+              <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />
+              Se salvează…
             </>
-          ) : (
-            <>
-              <FaSave className="h-4 w-4" aria-hidden="true" />
-              Salvează modificările
-            </>
-          )}
+          ) : 'Salvează modificările'}
         </button>
       </div>
+      <p className="text-sm text-muted-foreground sm:hidden">Câmpurile marcate cu * sunt necesare pentru a cumpăra bilet.</p>
     </form>
   );
 }

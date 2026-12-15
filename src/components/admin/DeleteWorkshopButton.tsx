@@ -7,6 +7,8 @@ import { deleteWorkshop } from '@/app/admin/workshops/actions'
 interface DeleteWorkshopButtonProps {
   workshopId: string
   workshopTitle: string
+  /** Shown in the confirmation: deleting removes every registration. */
+  registrationCount: number
 }
 
 // Simple CSS spinner component
@@ -19,7 +21,7 @@ function Spinner() {
   )
 }
 
-export default function DeleteWorkshopButton({ workshopId, workshopTitle }: DeleteWorkshopButtonProps) {
+export default function DeleteWorkshopButton({ workshopId, workshopTitle, registrationCount }: DeleteWorkshopButtonProps) {
   const [isPending, startTransition] = useTransition()
   const [showConfirm, setShowConfirm] = useState(false)
   const [error, setError] = useState('')
@@ -28,13 +30,15 @@ export default function DeleteWorkshopButton({ workshopId, workshopTitle }: Dele
     startTransition(async () => {
       try {
         setError('')
-        await deleteWorkshop(workshopId)
+        const result = await deleteWorkshop(workshopId)
+        if (!result.success) {
+          setError(result.error)
+          return
+        }
         setShowConfirm(false)
       } catch (error) {
         console.error('Error deleting workshop:', error)
-        setError(
-          `Workshop-ul nu a putut fi șters: ${error instanceof Error ? error.message : 'eroare necunoscută'}`
-        )
+        setError('Workshopul nu a putut fi șters. Încearcă din nou.')
       }
     })
   }
@@ -47,8 +51,13 @@ export default function DeleteWorkshopButton({ workshopId, workshopTitle }: Dele
           aria-labelledby={`delete-workshop-${workshopId}`}
           className="rounded-lg border border-destructive/40 bg-destructive/10 p-3"
         >
-          <p id={`delete-workshop-${workshopId}`} className="mb-3 text-sm text-foreground">
+          <p id={`delete-workshop-${workshopId}`} className="text-sm text-foreground">
             Ștergi workshop-ul &bdquo;{workshopTitle}&rdquo;?
+          </p>
+          <p className="mb-3 mt-1 text-xs leading-5 text-muted-foreground">
+            {registrationCount > 0
+              ? `${registrationCount === 1 ? 'Un participant înscris va fi eliminat' : `${registrationCount} participanți înscriși vor fi eliminați`}, împreună cu prezența confirmată. Participanții nu sunt anunțați. Acțiunea nu poate fi anulată.`
+              : 'Nu are participanți înscriși. Acțiunea nu poate fi anulată.'}
           </p>
           <div className="flex flex-wrap gap-2">
             <button

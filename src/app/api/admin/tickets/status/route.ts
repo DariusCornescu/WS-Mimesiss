@@ -73,6 +73,15 @@ export async function PATCH(req: NextRequest) {
         { $inc: { entriesUsed: -1 }, $set: { status: 'active' } },
         { new: true }
       ) ?? await IssuedTicket.findOneAndUpdate({ _id: ticketId }, { $set: { status: 'active' } }, { new: true })
+      // With every entry given back there is no validation left to show, so
+      // the page and later conflict messages must not quote the undone one.
+      if (ticket && (ticket.entriesUsed ?? 0) === 0 && (ticket.usedAt || ticket.usedBy)) {
+        ticket = await IssuedTicket.findOneAndUpdate(
+          { _id: ticketId, entriesUsed: 0 },
+          { $unset: { usedAt: 1, usedBy: 1 } },
+          { new: true }
+        ) ?? ticket
+      }
     } else {
       ticket = await IssuedTicket.findOneAndUpdate({ _id: ticketId }, { $set: { status } }, { new: true })
     }

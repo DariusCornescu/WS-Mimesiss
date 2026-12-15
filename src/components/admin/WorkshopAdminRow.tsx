@@ -3,20 +3,40 @@
 import { useId, useState } from 'react'
 import Link from 'next/link'
 import {
-  FaCalendarAlt,
   FaCheckCircle,
   FaChevronDown,
   FaChevronUp,
-  FaEdit,
   FaLink,
-  FaMapMarkerAlt,
   FaTimesCircle,
-  FaUser,
-  FaUsers,
 } from 'react-icons/fa'
 import type { UserWithAttendance, Workshop } from '@/types/models'
 import DeleteWorkshopButton from '@/components/admin/DeleteWorkshopButton'
 import { RemoveUserButton } from '@/components/admin/RemoveUserButton'
+
+/** Occupied seats as a meter, so the fill level is announced and not only drawn. */
+function SeatMeter({ taken, capacity }: { taken: number; capacity: number }) {
+  const max = Math.max(capacity, 0)
+  const value = Math.min(taken, max)
+  const full = max > 0 && taken >= max
+  const percent = max > 0 ? Math.round((value / max) * 100) : 0
+  return (
+    <div className="flex items-center gap-3">
+      <div
+        role="meter"
+        aria-label="Locuri ocupate"
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={value}
+        aria-valuetext={`${taken} din ${max} locuri ocupate${full ? ', complet' : ''}`}
+        data-full={full ? '' : undefined}
+        className="h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-muted"
+      >
+        <div className="h-full rounded-full bg-accent data-[full]:bg-warning" data-full={full ? '' : undefined} style={{ width: `${percent}%` }} />
+      </div>
+      <span className="whitespace-nowrap tabular-nums">{taken}/{max}</span>
+    </div>
+  )
+}
 
 interface WorkshopAdminRowProps {
   registrations: UserWithAttendance[]
@@ -30,10 +50,10 @@ export default function WorkshopAdminRow({ workshop, registrations }: WorkshopAd
   const registrationCount = registrations.length
 
   return (
-    <li className="overflow-hidden rounded-xl border border-border/60 bg-card/90 shadow-lg shadow-background/10">
+    <li className="overflow-hidden rounded-xl border border-border bg-card">
       <article aria-labelledby={`workshop-${workshopId}`}>
         <div className="p-4 sm:p-6">
-          <header className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+          <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 id={`workshop-${workshopId}`} className="text-lg font-semibold text-foreground sm:text-xl">
@@ -54,7 +74,7 @@ export default function WorkshopAdminRow({ workshop, registrations }: WorkshopAd
                   </Link>
                 )}
               </div>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+              <p className="mt-2 line-clamp-3 max-w-3xl text-sm leading-6 text-muted-foreground lg:line-clamp-none">
                 {workshop.description}
               </p>
             </div>
@@ -62,56 +82,44 @@ export default function WorkshopAdminRow({ workshop, registrations }: WorkshopAd
             <div className="flex flex-wrap gap-2 lg:justify-end">
               <Link
                 href={`/admin/workshops/edit/${workshopId}`}
-                className="inline-flex min-h-11 items-center justify-center rounded-md border border-accent/40 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                aria-label={`Editează ${workshop.title}`}
+                className="btn-secondary min-h-11 flex-1 text-sm lg:flex-none"
               >
-                <FaEdit aria-hidden="true" className="mr-2 h-4 w-4" />
                 Editează
               </Link>
-              <DeleteWorkshopButton workshopId={workshopId} workshopTitle={workshop.title} />
+              <DeleteWorkshopButton workshopId={workshopId} workshopTitle={workshop.title} registrationCount={registrationCount} />
             </div>
           </header>
 
-          <dl className="mt-5 grid gap-3 text-sm text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
+          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3 xl:grid-cols-4">
             {workshop.date && (
-              <div className="flex min-w-0 items-start gap-2 rounded-lg border border-border/50 bg-background/40 p-3">
-                <FaCalendarAlt aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-accent" />
-                <div className="min-w-0">
-                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Data</dt>
-                  <dd className="mt-1 break-words text-foreground">
-                    {new Date(workshop.date).toLocaleDateString('ro-RO')} la {workshop.time}
-                  </dd>
-                </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">Data</dt>
+                <dd className="mt-0.5 break-words text-foreground">
+                  {new Date(workshop.date).toLocaleDateString('ro-RO')} la {workshop.time}
+                </dd>
               </div>
             )}
             {workshop.location && (
-              <div className="flex min-w-0 items-start gap-2 rounded-lg border border-border/50 bg-background/40 p-3">
-                <FaMapMarkerAlt aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-accent" />
-                <div className="min-w-0">
-                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Locație</dt>
-                  <dd className="mt-1 break-words text-foreground">{workshop.location}</dd>
-                </div>
-              </div>
-            )}
-            <div className="flex min-w-0 items-start gap-2 rounded-lg border border-border/50 bg-background/40 p-3">
-              <FaUsers aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-accent" />
               <div className="min-w-0">
-                <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Participanți</dt>
-                <dd className="mt-1 text-foreground">
-                  {workshop.wsType === 'conferinta'
-                    ? `${workshop.currentParticipants || 0} (nelimitat)`
-                    : `${workshop.currentParticipants || 0}/${workshop.maxParticipants}`}
-                </dd>
-              </div>
-            </div>
-            {workshop.instructor && (
-              <div className="flex min-w-0 items-start gap-2 rounded-lg border border-border/50 bg-background/40 p-3">
-                <FaUser aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-accent" />
-                <div className="min-w-0">
-                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Instructor</dt>
-                  <dd className="mt-1 break-words text-foreground">{workshop.instructor}</dd>
-                </div>
+                <dt className="text-muted-foreground">Locație</dt>
+                <dd className="mt-0.5 break-words text-foreground">{workshop.location}</dd>
               </div>
             )}
+            {workshop.instructor && (
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">Instructor</dt>
+                <dd className="mt-0.5 break-words text-foreground">{workshop.instructor}</dd>
+              </div>
+            )}
+            <div className="col-span-2 min-w-0 sm:col-span-3 xl:col-span-1">
+              <dt className="text-muted-foreground">Participanți</dt>
+              <dd className="mt-0.5 text-foreground">
+                {workshop.wsType === 'conferinta'
+                  ? `${workshop.currentParticipants || 0} (nelimitat)`
+                  : <SeatMeter taken={workshop.currentParticipants || 0} capacity={workshop.maxParticipants} />}
+              </dd>
+            </div>
           </dl>
         </div>
 

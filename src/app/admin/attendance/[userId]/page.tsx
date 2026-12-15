@@ -5,11 +5,12 @@ import { Registration, Workshop } from '@/models'
 import AttendanceToggle from '@/components/AttendanceToggle'
 import PageIntro from '@/components/ui/PageIntro'
 import { requireRoleOrRedirect } from '@/lib/auth'
+import AttendeePayments from '@/components/moderator/AttendeePayments'
 
 export default async function AttendancePage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params
 
-  await requireRoleOrRedirect('admin', 'moderator')
+  const staff = await requireRoleOrRedirect('admin', 'moderator')
 
   // Fetch user data from database
   const user = await getUser(userId)
@@ -119,6 +120,8 @@ export default async function AttendancePage({ params }: { params: Promise<{ use
         </dl>
       </section>
 
+      <AttendeePayments clerkId={user.clerkId} />
+
       <section aria-labelledby="attendance-registrations-heading" className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -212,6 +215,7 @@ export default async function AttendancePage({ params }: { params: Promise<{ use
                         userId={userId}
                         initialStatus={registration.attendance.confirmed}
                         confirmedAt={registration.attendance.confirmedAt?.toString()}
+                        canRevoke={staff.role === 'admin'}
                       />
                     </div>
                   </div>

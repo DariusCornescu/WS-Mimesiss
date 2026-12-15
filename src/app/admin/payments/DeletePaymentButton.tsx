@@ -18,7 +18,7 @@ export default function DeletePaymentButton({ paymentId, userName }: DeletePayme
       ? `Sigur doriți să ștergeți plata pentru ${userName}?`
       : 'Sigur doriți să ștergeți această plată?'
     
-    if (!confirm(`${confirmMessage}\n\nAceastă acțiune nu poate fi anulată.`)) {
+    if (!confirm(`${confirmMessage}\n\nBiletele emise pentru această plată vor fi anulate. Această acțiune nu poate fi anulată.`)) {
       return
     }
 
@@ -33,8 +33,11 @@ export default function DeletePaymentButton({ paymentId, userName }: DeletePayme
       })
 
       if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.message || 'Failed to delete payment')
+        // The route explains a refusal (Stripe payment, scanned tickets,
+        // dependent registrations) in `error`; show it as it is.
+        const body = await response.json().catch(() => null)
+        alert(typeof body?.error === 'string' ? body.error : 'A apărut o eroare la ștergerea plății. Vă rugăm să încercați din nou.')
+        return
       }
 
       // Refresh the page to show updated data

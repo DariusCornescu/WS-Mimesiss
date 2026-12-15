@@ -1,153 +1,204 @@
 import { currentUser } from '@clerk/nextjs/server'
-import { FaCalendarAlt, FaUsers, FaCog, FaCalendarCheck, FaQrcode, FaTicketAlt } from 'react-icons/fa'
+import { FaChevronRight } from 'react-icons/fa'
 import Link from 'next/link'
 import { syncUserWithDatabase } from '@/lib/auth'
-import SimpleUserQRCode from '@/components/SimpleUserQRCode'
 import { getAppSettings } from '@/lib/settings'
 import connectDB from '@/lib/mongodb'
 import { IssuedTicket, Payment, Registration } from '@/models'
-import PageIntro from '@/components/ui/PageIntro'
 import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder'
 import { missingPurchaseDetails } from '@/lib/registration-profile'
+import { registrationState, roleLabel, sortByWorkshopDate, userTypeLabel } from '@/lib/dashboard-display'
+import { entriesForTickets } from '@/lib/ticket-entitlements'
+import { getMyRegistrations } from '@/app/congres/workshops/actions'
+import { attendanceStatus, EVENT_LABELS, holderName, orderPasses, personalPass, ticketPass, type WalletPass } from '@/lib/wallet'
+import Wallet from '@/components/wallet/Wallet'
 import { PATH_CHOICE_HREF, PATH_HREF } from '@/lib/path-project'
 
-/**
- * The attendance QR identifies a person, so it is only generated once there is
- * something for them to attend: a ticket that has not been cancelled, a manual
- * payment recorded by the organisers (those have no issued tickets), or a
- * registration such as a free conference.
- */
-async function hasSomethingToAttend(clerkId: string) {
-  const [liveTicket, registration] = await Promise.all([
-    IssuedTicket.exists({ clerkId, status: { $ne: 'cancelled' } }),
-    Registration.exists({ userId: clerkId }),
-  ])
-  if (liveTicket || registration) return true
-
-  const payments = await Payment.find({ clerkId, status: 'completed' }).select('_id').lean()
-  for (const payment of payments) {
-    if (!(await IssuedTicket.exists({ paymentId: String(payment._id) }))) return true
-  }
-  return false
-}
+const linkRow = 'flex min-h-12 items-center justify-between gap-3 px-4 text-base font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none'
 
 export default async function DashboardPage() {
   const clerkUser = await currentUser()
 
   if (!clerkUser) return null
 
-  // Sync user with database
   const user = await syncUserWithDatabase(clerkUser)
   const appSettings = await getAppSettings()
   const isBallMode = appSettings?.eventMode === 'ball'
+  // PATH choices live in the account while choosing is open; otherwise the programme page.
+  const workshopsHref = appSettings?.globalRegistrationEnabled ? PATH_CHOICE_HREF : PATH_HREF
 
   await connectDB()
-  const showQr = await hasSomethingToAttend(user.clerkId)
+  // Cancelled tickets stay on the tickets page, not in the stack.
+  const [liveTickets, hasRegistration, hasPayment, listedPaymentIds, registrations] = await Promise.all([
+    IssuedTicket.find({ clerkId: user.clerkId, status: { $ne: 'cancelled' } }).sort({ ticketNumber: 1 }).lean(),
+    Registration.exists({ userId: user.clerkId }).then(Boolean),
+    Payment.exists({ clerkId: user.clerkId, status: 'completed' }).then(Boolean),
+    Payment.find({ clerkId: user.clerkId, status: { $in: ['completed', 'refunded'] } }).distinct('_id'),
+    isBallMode ? Promise.resolve([] as Awaited<ReturnType<typeof getMyRegistrations>>) : getMyRegistrations(),
+  ])
+  const attendance = attendanceStatus({ registration: hasRegistration, liveTicket: liveTickets.length > 0, payment: hasPayment })
+  // Same rule as the tickets page: a workshop ticket shows only under a
+  // completed or refunded payment.
+  const paymentIds = new Set(listedPaymentIds.map(String))
+  const issuedTickets = liveTickets.filter(ticket => ticket.category === 'ball' || paymentIds.has(ticket.paymentId))
+
+  const holder = holderName(user)
+  const entriesByTicket = await entriesForTickets(issuedTickets)
+  const categoryById = new Map(issuedTickets.map(ticket => [String(ticket._id), ticket.category]))
+  const ticketPasses: WalletPass[] = issuedTickets.map(ticket =>
+    ticketPass(ticket, { holder, eventLabel: EVENT_LABELS[ticket.category], entries: entriesByTicket.get(String(ticket._id)) }),
+  )
+  const passes = orderPasses(
+    [...ticketPasses, personalPass(attendance, user.clerkId, holder)].filter((pass): pass is WalletPass => pass !== null),
+    isBallMode,
+    pass => categoryById.get(pass.id) ?? null,
+  )
+
+  const upcoming = sortByWorkshopDate(registrations)
+    .filter(registration => {
+      const state = registrationState(registration)
+      return state === 'upcoming' || state === 'confirmed'
+    })
+    .slice(0, 3)
+
+  const greetingName = user.firstName?.trim() || clerkUser.firstName || clerkUser.emailAddresses?.[0]?.emailAddress
+  const typeLabel = userTypeLabel(user.userType)
 
   return (
-    <div className="space-y-6">
-      <PageIntro
-        eyebrow="Spațiul personal"
-        title={<>Bine ai venit, {clerkUser.firstName && clerkUser.lastName ? `${clerkUser.firstName} ${clerkUser.lastName}` : clerkUser.emailAddresses?.[0]?.emailAddress}!</>}
-        description="De aici îți gestionezi profilul, înscrierile și biletele pentru evenimentele ASMM."
-      />
+    <div className="mx-auto max-w-3xl space-y-8">
+      <header>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">Contul meu</p>
+        <h1 className="mt-2">Bună, {greetingName}</h1>
+      </header>
 
       {appSettings?.paymentsEnabled && <ProfilePurchaseReminder missing={missingPurchaseDetails(user)} />}
 
-      {/* User QR Code Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          {showQr ? (
-            <SimpleUserQRCode
-              userId={clerkUser.id}
-              userName={clerkUser.firstName && clerkUser.lastName ? `${clerkUser.firstName} ${clerkUser.lastName}` : undefined}
-            />
-          ) : (
-            <div className="mimesiss-card flex flex-col items-center gap-3 p-8 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-                <FaQrcode className="h-5 w-5 text-accent" />
-              </div>
-              <h3 className="text-lg font-semibold text-foreground">Încă nu ai un cod QR</h3>
-              <p className="max-w-md text-sm text-muted-foreground">
-                Codul tău QR de prezență apare aici după ce cumperi un bilet sau te înscrii la un eveniment.
-                Până atunci nu generăm niciun cod pentru contul tău.
-              </p>
-              {appSettings?.paymentsEnabled && (
-                <Link href="/payment" className="mimesiss-btn-primary mt-2 inline-flex items-center gap-2">
-                  <FaTicketAlt className="h-4 w-4" />
-                  Cumpără bilet
-                </Link>
-              )}
-            </div>
+      <section aria-labelledby="ticket-heading" className="space-y-3">
+        <div className="flex items-end justify-between gap-3">
+          <h2 id="ticket-heading" className="text-xl font-semibold text-foreground">
+            {passes.length > 1 ? 'Biletele tale' : 'Biletul tău'}
+          </h2>
+          {(passes.length > 0 || hasPayment) && (
+            <Link href="/dashboard/tickets" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent underline-offset-4 hover:underline">
+              Toate biletele
+              <FaChevronRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
           )}
         </div>
-        <div className="space-y-4">
-          <div className="mimesiss-card p-4">
-            <h4 className="font-semibold text-foreground mb-2">Cum funcționează?</h4>
-            <ul className="text-sm text-muted-foreground space-y-1">
-              <li>• Codul apare după ce ai un bilet sau o înscriere</li>
-              <li>• Organizatorii îl scanează la intrare</li>
-              <li>• Prezența ta este confirmată automat</li>
-            </ul>
-          </div>
-          <div className="mimesiss-card p-4">
-            <h4 className="font-semibold text-foreground mb-2">Informații Profil</h4>
-            <div className="text-sm space-y-2">
-              <div>
-                <span className="text-muted-foreground">Tip utilizator:</span>
-                <span className="ml-2 font-medium text-foreground">{user.userType}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground">Rol:</span>
-                <span className="ml-2 font-medium text-foreground">
-                  {user.role === 'admin' ? 'Administrator' : 'Utilizator'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Quick Actions */}
-      <div className="bg-card shadow border border-border rounded-lg">
-        <div className="px-4 py-5 sm:p-6">
-          <h3 className="text-lg leading-6 font-medium text-foreground">
-            Acțiuni rapide
-          </h3>
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {!isBallMode && (
-              <Link href={appSettings?.globalRegistrationEnabled ? PATH_CHOICE_HREF : PATH_HREF}
-                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-primary-foreground bg-primary hover:bg-primary/90"
-              >
-                <FaCalendarAlt className="mr-2 h-4 w-4" />
-                 Workshop-uri
-              </Link>
+        {passes.length > 0 ? (
+          <>
+            <Wallet passes={passes} />
+            {ticketPasses.length === 0 && appSettings?.paymentsEnabled && !hasPayment && (
+              <p className="text-sm leading-6 text-muted-foreground">
+                Pentru intrarea la eveniment ai nevoie de bilet. <Link href="/payment" className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4">Cumpără bilet</Link>
+              </p>
             )}
-            {!isBallMode && (
-              <Link href="/dashboard/registrations" className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-primary-foreground bg-primary hover:bg-primary/90">
-                <FaCalendarCheck className="mr-2 h-4 w-4" />
-                Înregistrările mele
-              </Link>
-            )}
-            <Link
-              href="/dashboard/profile"
-              className="inline-flex items-center px-4 py-2 border border-input text-sm font-medium rounded-md text-foreground bg-background hover:bg-accent hover:text-accent-foreground"
-            >
-              <FaCog className="mr-2 h-4 w-4" />
-              Editează profilul
+          </>
+        ) : attendance === 'ticket' ? (
+          <div className="rounded-xl border border-border bg-card p-5">
+            <p className="font-semibold text-foreground">Plata ta este înregistrată</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Biletul apare aici, gata de arătat la intrare, imediat ce plata este confirmată.
+            </p>
+          </div>
+        ) : appSettings?.paymentsEnabled ? (
+          <div className="rounded-xl border border-border bg-card p-5">
+            <p className="font-semibold text-foreground">Nu ai încă bilet</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Cumpără-l acum; apare aici, gata de arătat la intrare.
+            </p>
+            <Link href="/payment" className="btn-primary mt-4 w-full sm:w-auto">
+              Cumpără bilet
             </Link>
-            {user.role === 'admin' && (
-              <Link
-                href="/admin"
-                className="inline-flex items-center px-4 py-2 border border-accent/50 text-sm font-medium rounded-md text-primary-foreground bg-primary hover:bg-primary/90"
-              >
-                <FaUsers className="mr-2 h-4 w-4" />
-                Panou Admin
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-card p-5">
+            <p className="font-semibold text-foreground">Nu ai încă bilet</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Vânzarea biletelor este închisă momentan. Biletele cumpărate apar aici.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {!isBallMode && (
+        <section aria-labelledby="registrations-heading" className="space-y-3">
+          <div className="flex items-end justify-between gap-3">
+            <h2 id="registrations-heading" className="text-xl font-semibold text-foreground">Înscrierile mele</h2>
+            {registrations.length > 0 && (
+              <Link href="/dashboard/registrations" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent underline-offset-4 hover:underline">
+                Toate ({registrations.length})
+                <FaChevronRight className="h-3 w-3" aria-hidden="true" />
               </Link>
             )}
           </div>
+          {upcoming.length > 0 ? (
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+              {upcoming.map(registration => (
+                <li key={registration._id} className="px-4 py-3">
+                  <p className="font-medium text-foreground">{registration.workshop.title}</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {registration.workshop.date
+                      ? new Date(registration.workshop.date).toLocaleDateString('ro-RO', { day: 'numeric', month: 'long' })
+                      : 'Data se anunță'}
+                    {registration.workshop.time && `, ora ${registration.workshop.time}`}
+                    {registration.workshop.location && ` · ${registration.workshop.location}`}
+                    {registration.attendance?.confirmed && ' · prezență confirmată'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="rounded-xl border border-border bg-card p-5">
+              <p className="text-sm leading-6 text-muted-foreground">
+                {registrations.length > 0 ? 'Nu ai înscrieri viitoare.' : 'Nu te-ai înscris încă la niciun workshop.'}
+              </p>
+              <Link href={workshopsHref} className="btn-secondary mt-4 w-full sm:w-auto">
+                Vezi workshopurile
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
+
+      <section aria-labelledby="profile-heading" className="space-y-3">
+        <h2 id="profile-heading" className="text-xl font-semibold text-foreground">Profil</h2>
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <dl className="grid gap-x-6 gap-y-3 p-4 sm:grid-cols-3">
+            <div className="min-w-0">
+              <dt className="text-xs font-medium text-muted-foreground">Email</dt>
+              <dd className="mt-0.5 truncate text-sm text-foreground">{user.email}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-muted-foreground">Tip utilizator</dt>
+              <dd className="mt-0.5 text-sm text-foreground">{typeLabel ?? <span className="text-warning">Necompletat</span>}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-muted-foreground">Rol</dt>
+              <dd className="mt-0.5 text-sm text-foreground">{roleLabel(user.role)}</dd>
+            </div>
+          </dl>
+          <nav aria-label="Contul meu" className="divide-y divide-border border-t border-border">
+            <Link href="/dashboard/profile" className={linkRow}>
+              Editează profilul
+              <FaChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            </Link>
+            {!isBallMode && (
+              <Link href={workshopsHref} className={linkRow}>
+                Workshopuri
+                <FaChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              </Link>
+            )}
+            {user.role === 'admin' && (
+              <Link href="/admin" className={linkRow}>
+                Panou admin
+                <FaChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              </Link>
+            )}
+          </nav>
         </div>
-      </div>
+      </section>
     </div>
   )
 }

@@ -7,13 +7,10 @@ import { getUncachedAppSettings } from '@/lib/settings'
 import { registrationProfile, purchaseProfile } from '@/lib/registration-profile'
 import { purchasePolicy } from '@/lib/payment-policy'
 import { RequestError } from '@/lib/request-security'
-import { ticketsTaken } from '@/lib/ticket-stock'
+import { ticketsTaken, staleHoldFilter } from '@/lib/ticket-stock'
 import { workshopEntitlements } from '@/lib/registration'
 import { isAddOnProduct, isBundleProduct } from '@/lib/ticket-products'
 
-// An open checkout holds its tickets. Past this age the hold may be released
-// for another buyer, after Stripe confirms the payment can no longer succeed.
-export const STALE_HOLD_MS = 30 * 60 * 1000
 const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1000
 // Stripe refuses RON charges under 2.00 RON (amounts are in bani).
 const MIN_CARD_AMOUNT_BANI = 200
@@ -169,6 +166,25 @@ export async function intentForAttempt(attempt: PaymentAttemptRecord) {
   return intent
 }
 
+/**
+ * The intent whose client secret goes to the buyer's browser. Handing it out
+ * counts as activity, so the hold is not released while the buyer is paying.
+ * An intent already cancelled at Stripe (a stale release, or a cancellation
+ * whose webhook has not arrived yet) closes this checkout and starts a fresh
+ * one for the same choice, instead of leaving the buyer stuck on it.
+ */
+export async function checkoutIntent(attempt: PaymentAttemptRecord) {
+  await PaymentAttempt.updateOne({ _id: attempt._id, status: 'pending' }, { $set: { lastActiveAt: new Date() } })
+  let intent = await intentForAttempt(attempt)
+  if (intent.status === 'canceled') {
+    await PaymentAttempt.updateOne({ _id: attempt._id, status: 'pending' }, { $set: { status: 'cancelled' } })
+    attempt = await reservePayment(attempt.clerkId, attempt.ticketId, attempt.quantity, attempt.addOnTicketId)
+    intent = await intentForAttempt(attempt)
+    if (intent.status === 'canceled') throw new RequestError(409, 'Plata a fost anulată. Reîncarcă pagina și încearcă din nou.', 'payment_cancelled')
+  }
+  return { attempt, intent }
+}
+
 /** Cancels at Stripe first; false when the payment went through or still may. */
 async function releaseAttempt(attempt: PaymentAttemptRecord) {
   if (!attempt.stripePaymentIntentId) {
@@ -200,10 +216,14 @@ export async function cancelPendingPayment(clerkId: string) {
   if (!(await releaseAttempt(attempt))) throw new RequestError(409, 'Plata este în curs de confirmare. Așteaptă actualizarea biletelor.')
 }
 
-/** Frees units held by checkouts abandoned long ago. Returns how many attempts were released. */
+// Intents Stripe may still complete, or that wait on the buyer (3-D Secure,
+// a confirmation step): cancelling one would break a payment in progress.
+const UNRELEASABLE_INTENT_STATES = new Set(['succeeded', 'processing', 'requires_action', 'requires_confirmation'])
+
+/** Frees units held by checkouts idle for too long. Returns how many attempts were released. */
 export async function releaseStaleHolds(ticketId: string) {
   const stale = await PaymentAttempt.find({
-    $or: [{ ticketId }, { addOnTicketId: ticketId }], status: 'pending', createdAt: { $lt: new Date(Date.now() - STALE_HOLD_MS) },
+    $and: [{ $or: [{ ticketId }, { addOnTicketId: ticketId }] }, staleHoldFilter()], status: 'pending',
   }).sort({ createdAt: 1 }).limit(10).lean<PaymentAttemptRecord[]>()
   let released = 0
   for (const attempt of stale) {
@@ -223,7 +243,9 @@ export async function releaseStaleHolds(ticketId: string) {
         attempt.stripePaymentIntentId = current.stripePaymentIntentId
       }
       const intent = await stripe.paymentIntents.retrieve(attempt.stripePaymentIntentId)
-      if (!intent || intent.status === 'succeeded' || intent.status === 'processing') continue
+      if (!intent || UNRELEASABLE_INTENT_STATES.has(intent.status)) continue
+      // The buyer may have come back while Stripe was answering.
+      if (!(await PaymentAttempt.exists({ _id: attempt._id, status: 'pending', ...staleHoldFilter() }))) continue
       if (intent.status !== 'canceled') {
         await stripe.paymentIntents.cancel(intent.id)
       }

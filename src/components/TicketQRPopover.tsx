@@ -1,120 +1,96 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import QRCode from 'qrcode'
-import { FaQrcode, FaTimes } from 'react-icons/fa'
+import { FaQrcode } from 'react-icons/fa'
 import { BRAND } from '@/lib/brand'
+import EntryView from '@/components/wallet/EntryView'
 
 interface TicketQRPopoverProps {
-  ticketId: string
+  /** Path the QR encodes, e.g. /ticket/{issuedTicketId} or /qr/{clerkId}. */
+  qrPath: string
+  /** Accessible name of the pass, e.g. "Bilet Bal #0007". */
   ticketLabel: string
-  /** Shown under the title, e.g. the workshops the ticket covers. */
-  detail?: string
+  eventLabel: string
+  title: string
+  number?: string | null
+  holder?: string | null
+  /** Shown under the holder, e.g. the workshops the ticket covers. */
+  detail?: string | null
+  /** Visible button text. */
+  actionLabel?: string
+  variant?: 'primary' | 'secondary'
 }
 
-export default function TicketQRPopover({ ticketId, ticketLabel, detail }: TicketQRPopoverProps) {
+/** QR rendered at twice the largest display size so it stays sharp on dense screens. */
+const QR_PIXELS = 680
+
+/**
+ * The visible "show at the entrance" action of a pass. The QR is rendered on
+ * first tap; a failure is reported inline and the entry view stays closed.
+ */
+export default function TicketQRPopover({ qrPath, ticketLabel, eventLabel, title, number, holder, detail, actionLabel = 'Arată la intrare', variant = 'primary' }: TicketQRPopoverProps) {
   const [open, setOpen] = useState(false)
-  const [qrDataUrl, setQrDataUrl] = useState<string>('')
-  const [generated, setGenerated] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false)
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open])
+  const [qrDataUrl, setQrDataUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
   const handleOpen = async () => {
-    if (!generated) {
-      const url = `${window.location.origin}/ticket/${ticketId}`
-      const dataUrl = await QRCode.toDataURL(url, {
-        width: 280,
-        margin: 2,
-        color: { dark: BRAND.primaryDeep, light: '#FFFFFF' },
-        errorCorrectionLevel: 'M',
-      })
-      setQrDataUrl(dataUrl)
-      setGenerated(true)
+    // Not `disabled`: disabling the focused trigger would drop focus, and the
+    // entry view returns focus to it on close.
+    if (busy) return
+    setError('')
+    if (!qrDataUrl) {
+      setBusy(true)
+      try {
+        const dataUrl = await QRCode.toDataURL(`${window.location.origin}${qrPath}`, {
+          width: QR_PIXELS,
+          margin: 2,
+          // Deep burgundy, not the UI primary: the scanner needs the contrast.
+          color: { dark: BRAND.primaryDeep, light: '#FFFFFF' },
+          errorCorrectionLevel: 'M',
+        })
+        setQrDataUrl(dataUrl)
+      } catch (err) {
+        console.error('Error generating ticket QR code:', err)
+        setError('Nu am putut genera codul QR. Apasă din nou pentru a reîncerca.')
+        return
+      } finally {
+        setBusy(false)
+      }
     }
     setOpen(true)
   }
 
-  const handleClose = () => setOpen(false)
+  const downloadName = `bilet-${ticketLabel.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}.png`
 
   return (
     <>
       <button
         type="button"
         onClick={handleOpen}
-        aria-label={`Arată codul QR pentru ${ticketLabel}`}
-        aria-expanded={open}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+        aria-haspopup="dialog"
+        aria-label={`${actionLabel}: ${ticketLabel}`}
+        aria-busy={busy || undefined}
+        className={`${variant === 'primary' ? 'btn-primary' : 'btn-secondary'} w-full`}
       >
-        <FaQrcode className="size-10" aria-hidden="true" />
+        <FaQrcode className="h-4 w-4" aria-hidden="true" />
+        {actionLabel}
       </button>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-          onClick={() => setOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Cod QR ${ticketLabel}`}
-            className="bg-card border border-border rounded-xl p-6 w-full max-w-xs shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-foreground text-sm">{ticketLabel}</h3>
-              <button
-                type="button"
-                onClick={handleClose}
-                aria-label="Închide fereastra QR"
-                className="text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <FaTimes className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            {detail && <p className="text-xs font-semibold text-accent">{detail}</p>}
-
-            <div className="flex justify-center">
-              {qrDataUrl ? (
-                <img
-                  src={qrDataUrl}
-                  alt={`QR cod bilet ${ticketLabel}`}
-                  className="rounded-lg"
-                  width={240}
-                  height={240}
-                />
-              ) : (
-                <div className="w-60 h-60 flex items-center justify-center">
-                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-r-transparent" />
-                </div>
-              )}
-            </div>
-
-            <p className="text-xs text-center text-muted-foreground">
-              Prezintă acest cod la intrare pentru validare.
-            </p>
-
-            {qrDataUrl && (
-              <a
-                href={qrDataUrl}
-                download={`bilet-${ticketLabel.replace(/\s+/g, '-')}.png`}
-                className="block w-full text-center text-xs text-accent hover:underline"
-              >
-                Descarcă QR
-              </a>
-            )}
-          </div>
-        </div>
+      {qrDataUrl && (
+        <EntryView
+          open={open}
+          onClose={() => setOpen(false)}
+          qrDataUrl={qrDataUrl}
+          eventLabel={eventLabel}
+          title={title}
+          number={number}
+          holder={holder}
+          detail={detail}
+          downloadName={downloadName}
+        />
       )}
     </>
   )

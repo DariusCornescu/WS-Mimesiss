@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isPublicPath, needsAccountProvider } from '@/lib/public-routes'
 
 describe('isPublicPath', () => {
-  it.each(['/', '/despre', '/contact', '/proiecte', '/proiecte/un-proiect', '/congres', '/congres/program'])(
+  it.each(['/', '/despre', '/contact', '/proiecte', '/proiecte/un-proiect', '/congres', '/congres/program', '/termeni-si-conditii', '/politica-de-confidentialitate'])(
     'treats %s as a public surface',
     path => expect(isPublicPath(path)).toBe(true)
   )

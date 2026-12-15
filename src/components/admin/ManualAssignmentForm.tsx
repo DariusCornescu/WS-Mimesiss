@@ -12,12 +12,12 @@ interface ManualAssignmentFormProps {
   workshops: WorkshopType[]
 }
 
-type SelectOption = {
+export type SelectOption = {
   value: string
   label: string
 }
 
-const selectStyles: StylesConfig<SelectOption, false> = {
+export const selectStyles: StylesConfig<SelectOption, false> = {
   control: (base, state) => ({
     ...base,
     minHeight: '44px',

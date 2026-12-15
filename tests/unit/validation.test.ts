@@ -7,6 +7,7 @@ import {
   parseWith,
   paymentIntentInput,
   registrationInput,
+  settingsInput,
   ticketCreateInput,
   userRoleInput,
   workshopInput,
@@ -74,8 +75,12 @@ describe('manualPaymentInput', () => {
     expect(parsed).not.toHaveProperty('fulfillmentComplete')
   })
 
-  it.each([0, -100, 10.5])('rejects non-positive or fractional amount %s', amount => {
+  it.each([-100, 10.5])('rejects negative or fractional amount %s', amount => {
     expect(manualPaymentInput.safeParse({ clerkId: 'user_1', ticketId: ID, amount }).success).toBe(false)
+  })
+
+  it('accepts 0 for a complimentary ticket', () => {
+    expect(manualPaymentInput.safeParse({ clerkId: 'user_1', ticketId: ID, amount: 0 }).success).toBe(true)
   })
 })
 
@@ -112,7 +117,10 @@ describe('ticketCreateInput', () => {
 
 describe('role and status inputs', () => {
   it('only accepts known roles and user types', () => {
-    expect(userRoleInput.safeParse({ userId: 'u', role: 'moderator', userType: '' }).success).toBe(true)
+    expect(userRoleInput.safeParse({ userId: 'u', role: 'moderator', userType: 'rezident' }).success).toBe(true)
+    expect(userRoleInput.safeParse({ userId: 'u', role: 'moderator' }).success).toBe(true)
+    // An empty type would clear it and send the user back to profile completion.
+    expect(userRoleInput.safeParse({ userId: 'u', role: 'moderator', userType: '' }).success).toBe(false)
     expect(userRoleInput.safeParse({ userId: 'u', role: 'superadmin' }).success).toBe(false)
     expect(userRoleInput.safeParse({ userId: 'u', role: 'user', userType: 'profesor' }).success).toBe(false)
   })
@@ -133,5 +141,38 @@ describe('role and status inputs', () => {
   it('falls back to a workshop type instead of failing on unknown values', () => {
     const parsed = workshopInput.parse({ title: 'Atelier', description: 'Descriere', maxParticipants: 10, wsType: 'altceva' })
     expect(parsed.wsType).toBe('workshop')
+  })
+})
+
+describe('settingsInput', () => {
+  const base = {
+    globalRegistrationEnabled: true,
+    paymentsEnabled: true,
+    workshopVisibleToPublic: true,
+    allowCancelRegistration: true,
+    defaultMaxParticipants: 20,
+    eventMode: 'workshops',
+    ballMaxTicketsPerUser: 2,
+  }
+  const early = new Date('2026-03-01T10:00:00Z')
+  const late = new Date('2026-03-10T10:00:00Z')
+
+  it('accepts windows that open before they close, or are open-ended', () => {
+    expect(settingsInput.safeParse({ ...base, registrationStartTime: early, registrationDeadline: late }).success).toBe(true)
+    expect(settingsInput.safeParse({ ...base, ballTicketAvailableFrom: early, ballTicketAvailableTo: null }).success).toBe(true)
+  })
+
+  it('rejects a registration window that closes before it opens', () => {
+    expect(parseWith(settingsInput, { ...base, registrationStartTime: late, registrationDeadline: early })).toEqual({
+      ok: false,
+      error: 'Data de începere a înregistrărilor trebuie să fie înaintea datei limită.',
+    })
+  })
+
+  it('rejects a ball sales window that closes before it opens', () => {
+    expect(parseWith(settingsInput, { ...base, ballTicketAvailableFrom: late, ballTicketAvailableTo: late })).toEqual({
+      ok: false,
+      error: 'Începutul vânzării biletelor de bal trebuie să fie înaintea încheierii ei.',
+    })
   })
 })

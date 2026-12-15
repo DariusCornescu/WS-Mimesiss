@@ -234,6 +234,23 @@ describe('AssociationHeader congress navigation', () => {
     expect(within(group).getByRole('link', { name: 'Program' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('scrolls the chip row so the current congress page is in view on phones', async () => {
+    // Model a narrow chip row: 300px visible out of 900px, each chip 100px wide.
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      const index = Array.from(this.parentElement?.children ?? []).indexOf(this)
+      return index * 100
+    })
+    await renderHeader({ pathname: '/congres/gallery' })
+
+    const congressNav = screen.getByRole('navigation', { name: 'Navigație congres' })
+    expect(within(congressNav).getByRole('link', { name: 'Galerie' })).toHaveAttribute('aria-current', 'page')
+    // "Galerie" is the sixth chip (left edge 500px); centring it needs 500 - (300 - 100) / 2.
+    expect(congressNav.scrollLeft).toBe(400)
+  })
+
   it('omits the congress sub-navigation outside the congress section', async () => {
     await renderHeader({ pathname: '/despre' })
 
@@ -244,13 +261,64 @@ describe('AssociationHeader congress navigation', () => {
   })
 })
 
+describe('AssociationHeader tickets entry', () => {
+  it('adds "Bilete" to the main and mobile navigation while tickets are on sale', async () => {
+    mockState.pathname = '/'
+    const user = userEvent.setup()
+    render(<AssociationHeader ticketHref="/payment" />)
+    await act(async () => {})
+
+    const primaryNav = screen.getByRole('navigation', { name: 'Navigație principală' })
+    expect(within(primaryNav).getByRole('link', { name: 'Bilete' })).toHaveAttribute('href', '/payment')
+
+    await user.click(screen.getByRole('button', { name: 'Deschide meniul' }))
+    const mobileNav = screen.getByRole('navigation', { name: 'Navigație principală mobilă' })
+    expect(within(mobileNav).getByRole('link', { name: 'Bilete' })).toHaveAttribute('href', '/payment')
+  })
+
+  it('omits the entry when nothing is on sale', async () => {
+    await renderHeader()
+    expect(screen.queryByRole('link', { name: 'Bilete' })).not.toBeInTheDocument()
+  })
+})
+
 describe('AssociationHeader account controls', () => {
-  it('keeps the account link available when the session lookup fails', async () => {
+  it('offers sign-in links when the session lookup fails', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
     await renderHeader()
 
-    expect(screen.getByRole('link', { name: 'Contul meu' })).toHaveAttribute('title', expect.stringContaining('Starea sesiunii'))
+    expect(screen.getByRole('link', { name: 'Conectare' })).toHaveAttribute('href', '/auth/login')
+    expect(screen.getByRole('link', { name: 'Creează cont' })).toHaveAttribute('href', '/auth/signup')
+    expect(screen.queryByRole('link', { name: 'Contul meu' })).not.toBeInTheDocument()
+  })
+
+  it('shows neither account nor sign-in links until the session answers', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+    mockState.pathname = '/'
+    render(<AssociationHeader />)
+
+    expect(screen.queryByRole('link', { name: 'Contul meu' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Conectare' })).not.toBeInTheDocument()
+  })
+
+  it('looks the session up once, not again on every public navigation', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ signedIn: false }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { rerender } = await renderHeader()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    mockState.pathname = '/despre'
+    rerender(<AssociationHeader />)
+    await act(async () => {})
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Leaving the account area (after sign-in or sign-out) re-checks it.
+    mockState.pathname = '/auth/login'
+    rerender(<AssociationHeader />)
+    mockState.pathname = '/'
+    rerender(<AssociationHeader />)
+    await act(async () => {})
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('offers a skip link and sign-in links when signed out', async () => {

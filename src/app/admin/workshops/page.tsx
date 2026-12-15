@@ -11,7 +11,7 @@ import { DownloadReportButton } from '@/components/admin/DownloadReportButton'
 import RecountParticipantsButton from '@/components/admin/RecountParticipantsButton'
 import SyncPathWorkshopsButton from '@/components/admin/SyncPathWorkshopsButton'
 import PageIntro from '@/components/ui/PageIntro'
-import { getRegistrations } from '@/app/admin/workshops/actions'
+import { registrationsByWorkshop } from '@/lib/workshop-registrations'
 import { pathWorkshops } from '@/lib/path-project'
 
 /** PATH workshops carry a slug; everything else belongs to the congress editions. */
@@ -48,16 +48,15 @@ export default async function AdminWorkshopsPage({ searchParams }: { searchParam
   const position = (workshop: { pathSlug?: string }) => programmeOrder.get(workshop.pathSlug ?? '') ?? Infinity
   const workshops = showCongress ? found : [...found].sort((a, b) => position(a) - position(b))
 
-  // Fetch registrations for all workshops and serialize
-  const workshopsWithRegistrations = await Promise.all(
-    workshops.map(async (workshop) => {
-      const registrations = await getRegistrations(workshop._id?.toString() || workshop.id || '')
-      return {
-        workshop: JSON.parse(JSON.stringify(workshop)),
-        registrations: JSON.parse(JSON.stringify(registrations)),
-      }
-    })
-  )
+  // The admin is authorized once above; registrations and their users for
+  // every workshop then load in two queries instead of an auth check and
+  // three queries per workshop.
+  const workshopIds = workshops.map(workshop => workshop._id?.toString() || workshop.id || '')
+  const registrationsById = await registrationsByWorkshop(workshopIds)
+  const workshopsWithRegistrations = workshops.map((workshop, index) => ({
+    workshop: JSON.parse(JSON.stringify(workshop)),
+    registrations: JSON.parse(JSON.stringify(registrationsById.get(workshopIds[index]) ?? [])),
+  }))
 
   return (
     <div className="space-y-6">
@@ -69,14 +68,14 @@ export default async function AdminWorkshopsPage({ searchParams }: { searchParam
           <>
             <Link
               href="/admin/workshops/assign"
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-secondary/40 bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center rounded-md border border-secondary/40 bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <FaUserPlus aria-hidden="true" className="mr-2 h-4 w-4" />
               Alocare manuală
             </Link>
             <Link
               href="/admin/workshops/new"
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-accent/50 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center rounded-md border border-accent/50 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <FaPlus aria-hidden="true" className="mr-2 h-4 w-4" />
               Workshop nou

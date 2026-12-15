@@ -1,4 +1,7 @@
-import { getAllWorkshops, getIsRegisteredForWorkshop } from '@/app/congres/workshops/actions';
+import { auth } from '@clerk/nextjs/server';
+import { getAllWorkshops, getMyRegisteredWorkshopIds } from '@/app/congres/workshops/actions';
+import { MAX_WORKSHOPS_PER_USER, workshopEntitlements } from '@/lib/registration';
+import { currentEpochSeconds } from '@/lib/path-project';
 import type { Workshop } from '@/types/models';
 import WorkshopListClient from './WorkshopListClient';
 
@@ -20,20 +23,21 @@ export default async function WorkshopList({ workshopVisibleToPublic }: Workshop
     return null;
   }
 
-  const workshops = await getAllWorkshops();
+  const [workshops, { userId }] = await Promise.all([getAllWorkshops(), auth()]);
 
-  // Resolve registration status for each workshop in parallel
-  const extendedWorkshops: ExtendedWorkshop[] = await Promise.all(
-    workshops.map(async (w) => {
-      const workshopId = w._id?.toString();
-      if (!isString(workshopId)) {
-        // Handle the case where workshopId is not a string, for example by skipping the workshop
-        return null;
-      }
-      const isRegistered = await getIsRegisteredForWorkshop(workshopId);
-      return { ...w, isRegistered };
-    })
-  ).then(results => results.filter(Boolean) as ExtendedWorkshop[]);
+  // One auth lookup and one query for the viewer's registrations.
+  const workshopIds = workshops.map(w => w._id?.toString()).filter(isString);
+  const [registered, entitlement] = await Promise.all([
+    getMyRegisteredWorkshopIds(workshopIds),
+    userId ? workshopEntitlements([userId]).then(map => map.get(userId)) : Promise.resolve(undefined),
+  ]);
+  // The same allowance registration enforces: the ticket's base places plus add-ons.
+  const holdsTicket = entitlement?.holdsTicket ?? false;
+  const allowedWorkshops = holdsTicket ? MAX_WORKSHOPS_PER_USER + (entitlement?.extraPlaces ?? 0) : 0;
+  const extendedWorkshops: ExtendedWorkshop[] = workshops.flatMap(w => {
+    const workshopId = w._id?.toString();
+    return isString(workshopId) ? [{ ...w, isRegistered: registered.has(workshopId) }] : [];
+  });
 
   if (extendedWorkshops.length === 0) {
     return (
@@ -67,5 +71,13 @@ export default async function WorkshopList({ workshopVisibleToPublic }: Workshop
     };
   });
 
-  return <WorkshopListClient initialWorkshops={plainWorkshops} />;
+  return (
+    <WorkshopListClient
+      initialWorkshops={plainWorkshops}
+      isSignedIn={Boolean(userId)}
+      holdsTicket={holdsTicket}
+      allowedWorkshops={allowedWorkshops}
+      renderedAt={currentEpochSeconds()}
+    />
+  );
 }

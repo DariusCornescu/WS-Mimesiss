@@ -1,0 +1,49 @@
+/* Full-screen door scanner. Colours come from the :root tokens only. */
+
+.viewfinder {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  width: min(68vw, 46dvh, 18rem);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 0.75rem;
+  /* Dims everything outside the frame without a second layer. */
+  box-shadow: 0 0 0 100vmax hsl(var(--background) / 0.55);
+  pointer-events: none;
+}
+
+.corner {
+  position: absolute;
+  width: 2rem;
+  height: 2rem;
+  border-color: hsl(var(--accent));
+  border-style: solid;
+  border-width: 0;
+}
+
+.corner[data-corner='tl'] { top: 0; left: 0; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 0.75rem; }
+.corner[data-corner='tr'] { top: 0; right: 0; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 0.75rem; }
+.corner[data-corner='bl'] { bottom: 0; left: 0; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 0.75rem; }
+.corner[data-corner='br'] { bottom: 0; right: 0; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 0.75rem; }
+
+/* A read code tints the frame for a moment before the result opens. */
+.viewfinder[data-state='read'] .corner { border-color: hsl(var(--success)); }
+
+.panel {
+  animation: scanner-panel-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes scanner-panel-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { animation: scanner-panel-fade 120ms linear; }
+}
+
+@keyframes scanner-panel-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

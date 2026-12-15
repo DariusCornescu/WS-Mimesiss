@@ -3,10 +3,10 @@
 import Link from 'next/link'
 
 export default function DashboardError({
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string }
-  reset: () => void
+  retry: () => void
 }) {
   return (
     <div className="rounded-lg border border-destructive/30 bg-card p-8 text-center space-y-4">
@@ -22,7 +22,7 @@ export default function DashboardError({
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
         <button
           type="button"
-          onClick={reset}
+          onClick={() => retry()}
           className="inline-flex min-h-10 items-center justify-center rounded-lg border border-accent/50 bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           Încearcă din nou
