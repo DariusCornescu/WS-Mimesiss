@@ -18,17 +18,17 @@ function loadComponent(file, dependencies) {
 }
 
 test('public routes render without mounting an account provider; account and payment routes retain it', () => {
-  const { isPublicPath } = load('src/lib/public-routes.ts')
+  const { needsAccountProvider } = load('src/lib/public-routes.ts')
   let pathname = '/'
   const provider = () => {}
   const { default: Boundary } = loadComponent('src/components/auth/AuthBoundary.tsx', {
     'next/dynamic': () => provider,
     'next/navigation': { usePathname: () => pathname },
-    '@/lib/public-routes': { isPublicPath },
+    '@/lib/public-routes': { needsAccountProvider },
   })
   const child = { content: 'page' }
   for (pathname of ['/', '/despre', '/contact', '/proiecte/mimesiss', '/congres/workshops', '/congres/gallery']) assert.equal(Boundary({ children: child }), child)
-  for (pathname of ['/auth/login', '/auth/signup', '/sign-in', '/sign-up', '/dashboard', '/admin', '/payment', '/proiecte-private']) {
+  for (pathname of ['/auth/login', '/auth/signup', '/sign-in', '/sign-up', '/dashboard', '/admin', '/payment', '/proiecte-private', '/congres/workshops/abc123']) {
     const result = Boundary({ children: child })
     assert.equal(result.type, provider)
     assert.equal(result.props.children, child)

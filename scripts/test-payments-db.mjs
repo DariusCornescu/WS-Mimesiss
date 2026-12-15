@@ -38,7 +38,8 @@ before(async () => {
     '@/lib/registration': load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models }),
     '@/lib/ticket-products': load('src/lib/ticket-products.ts'),
   })
-  fulfillment = load('src/lib/payment-fulfillment.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models, '@/models/PaymentAttempt': attempts })
+  const registrationModule = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
+  fulfillment = load('src/lib/payment-fulfillment.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models, '@/models/PaymentAttempt': attempts, '@/lib/registration': registrationModule })
   await Promise.all(Object.values(mongoose.models).map(model => model.init()))
 }, { timeout: 240000 })
 after(async () => { await mongoose.disconnect(); await database?.stop() })
@@ -285,6 +286,14 @@ test('replay after refund cannot consume numbers or issue tickets again', async 
   assert.equal(await models.IssuedTicket.countDocuments(), 2)
 })
 
+test('a refund that arrives before fulfillment stops tickets from being issued later', async () => {
+  const { intent, attempt } = await paid(2)
+  assert.equal((await fulfillment.refundPayment(intent.id)).refunded, false)
+  assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'cancelled')
+  await assert.rejects(fulfillment.fulfillPayment(intent), /cancelled before fulfillment/)
+  assert.equal(await models.IssuedTicket.countDocuments(), 0)
+})
+
 test('duplicate registration at full capacity keeps duplicate result and counter', async () => {
   const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
   const workshop = await models.Workshop.create({ title: 'Last place', description: 'Test', maxParticipants: 1 })
@@ -329,16 +338,73 @@ test('an abandoned checkout is released for the next buyer, a recent or paid one
   await assert.rejects(purchase.reservePayment(second, String(ticket._id), 1), e => e.code === 'sold_out')
   assert.equal(intent.status, 'requires_payment_method')
   const old = new Date(Date.now() - 31 * 60 * 1000)
-  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old } })
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old, lastActiveAt: old } })
   const replacement = await purchase.reservePayment(second, String(ticket._id), 1)
   assert.equal(intent.status, 'canceled')
   assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'cancelled')
   // The replacement's payment is already going through: it must keep the unit.
   const paying = await purchase.intentForAttempt(replacement)
   paying.status = 'processing'
-  await attempts.PaymentAttempt.collection.updateOne({ _id: replacement._id }, { $set: { createdAt: old } })
+  await attempts.PaymentAttempt.collection.updateOne({ _id: replacement._id }, { $set: { createdAt: old, lastActiveAt: old } })
   await assert.rejects(purchase.reservePayment(third, String(ticket._id), 1), e => e.code === 'sold_out')
   assert.equal((await attempts.PaymentAttempt.findById(replacement._id)).status, 'pending')
+})
+test('a checkout opened long ago but handed out again recently keeps its hold', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ', maxQuantity: 1 })
+  const [first, second] = await buyers(2)
+  const old = new Date(Date.now() - 35 * 60 * 1000)
+  const attempt = await purchase.reservePayment(first, String(ticket._id), 1)
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old, lastActiveAt: old } })
+  // The buyer comes back to the same choice: the checkout is reused and its client secret handed out again.
+  const { intent } = await purchase.checkoutIntent(await purchase.reservePayment(first, String(ticket._id), 1))
+  await assert.rejects(purchase.reservePayment(second, String(ticket._id), 1), e => e.code === 'sold_out')
+  assert.equal(intent.status, 'requires_payment_method')
+  assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'pending')
+})
+test('a stale checkout waiting on 3-D Secure or confirmation is never cancelled', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ', maxQuantity: 1 })
+  const [first, second] = await buyers(2)
+  const attempt = await purchase.reservePayment(first, String(ticket._id), 1)
+  const { intent } = await purchase.checkoutIntent(attempt)
+  const old = new Date(Date.now() - 31 * 60 * 1000)
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old, lastActiveAt: old } })
+  for (const status of ['requires_action', 'requires_confirmation']) {
+    intent.status = status
+    assert.equal(await purchase.releaseStaleHolds(String(ticket._id)), 0)
+    await assert.rejects(purchase.reservePayment(second, String(ticket._id), 1), e => e.code === 'sold_out')
+    assert.equal(intent.status, status)
+  }
+  assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'pending')
+})
+test('a checkout whose intent was cancelled at Stripe restarts with a fresh one', async () => {
+  const ticket = await product()
+  const attempt = await purchase.reservePayment('buyer', String(ticket._id), 1)
+  const { intent: first } = await purchase.checkoutIntent(attempt)
+  first.status = 'canceled' // cancelled at Stripe, the database not updated yet
+  const { attempt: fresh, intent: second } = await purchase.checkoutIntent(await purchase.reservePayment('buyer', String(ticket._id), 1))
+  assert.notEqual(String(fresh._id), String(attempt._id))
+  assert.notEqual(second.id, first.id)
+  assert.equal(second.status, 'requires_payment_method')
+  assert.equal((await attempts.PaymentAttempt.findById(attempt._id)).status, 'cancelled')
+  assert.equal(await attempts.PaymentAttempt.countDocuments({ status: 'pending' }), 1)
+})
+test('the public count leaves out stale holds, the reservation count keeps them', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ', maxQuantity: 1 })
+  const [first] = await buyers(1)
+  const attempt = await purchase.reservePayment(first, String(ticket._id), 1)
+  const stock = load('src/lib/ticket-stock.ts', { '@/models': models, '@/models/PaymentAttempt': attempts })
+  const id = String(ticket._id)
+  assert.equal((await stock.ticketsTaken([id], undefined, { activeHoldsOnly: true })).get(id), 1)
+  const old = new Date(Date.now() - 31 * 60 * 1000)
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: old, lastActiveAt: old } })
+  assert.equal((await stock.ticketsTaken([id], undefined, { activeHoldsOnly: true })).get(id), 0)
+  assert.equal((await stock.ticketsTaken([id])).get(id), 1)
+  // Rows written before lastActiveAt existed fall back to createdAt.
+  await attempts.PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $unset: { lastActiveAt: '' } })
+  assert.equal((await stock.ticketsTaken([id], undefined, { activeHoldsOnly: true })).get(id), 0)
 })
 test('a ticket without a stock limit is not capped', async () => {
   settings = { paymentsEnabled: true, eventMode: 'workshops' }
@@ -353,6 +419,14 @@ test('congress tickets cannot be reserved before the sales start time', async ()
   assert.equal(await attempts.PaymentAttempt.countDocuments(), 0)
   settings = { paymentsEnabled: true, eventMode: 'workshops', ticketSalesStartTime: new Date(Date.now() - 1000).toISOString() }
   await purchase.reservePayment('buyer', String(ticket._id), 1)
+})
+
+test('a congress ticket type the buyer already owns is refused with a code the checkout can act on', async () => {
+  settings = { paymentsEnabled: true, eventMode: 'workshops' }
+  const ticket = await product({ category: 'workshop', type: 'activ' })
+  await payFor(ticket)
+  await assert.rejects(purchase.reservePayment('buyer', String(ticket._id), 1), e => e.status === 409 && e.code === 'already_owned')
+  assert.equal(await attempts.PaymentAttempt.countDocuments(), 0)
 })
 
 async function workshopSetup() {
@@ -438,6 +512,21 @@ test('a paid add-on raises the workshop limit from two to three while the base t
   await models.Registration.deleteMany({ workshopId: String(workshops[2]._id) })
   await models.Payment.updateOne({ _id: basePayment._id }, { $set: { status: 'refunded' } })
   assert.equal((await register(workshops[2], { adminOverride: true })).code, 'user_limit')
+})
+
+test('workshops from an earlier edition do not count toward the current limit', async () => {
+  const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
+  const oldEdition = new mongoose.Types.ObjectId()
+  const currentEdition = new mongoose.Types.ObjectId()
+  const make = (editionId, i) => ({ title: 'Atelier ' + i, description: 'Test', wsType: 'workshop', maxParticipants: 20, editionId })
+  const [old1, old2] = await models.Workshop.create([make(oldEdition, 1), make(oldEdition, 2)])
+  const [now1, now2, now3] = await models.Workshop.create([make(currentEdition, 3), make(currentEdition, 4), make(currentEdition, 5)])
+  await models.Registration.create([{ userId: 'buyer', workshopId: String(old1._id) }, { userId: 'buyer', workshopId: String(old2._id) }])
+  await payFor(await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true }))
+  const register = w => registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(w._id), requireTicket: true })
+  assert.equal((await register(now1)).ok, true)
+  assert.equal((await register(now2)).ok, true)
+  assert.equal((await register(now3)).code, 'user_limit')
 })
 
 async function offerSetup() {
@@ -593,6 +682,139 @@ test('a ticket cannot be reserved until the profile has a phone and an instituti
   assert.equal(await attempts.PaymentAttempt.countDocuments(), 0)
   await models.User.updateOne({ clerkId: 'buyer' }, { $set: { institution: 'UMF' } })
   await purchase.reservePayment('buyer', String(ticket._id), 1)
+})
+
+async function editionWorkshops(count, maxParticipants = 5) {
+  const edition = await models.Edition.create({ projectId: new mongoose.Types.ObjectId(), year: 2026, title: 'Ediția curentă', status: 'active' })
+  const workshops = await models.Workshop.create(Array.from({ length: count }, (_, i) => ({ title: 'Atelier ' + i, description: 'Test', wsType: 'workshop', maxParticipants, editionId: edition._id })))
+  const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
+  const register = w => registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(w._id), requireTicket: true, activeEditionId: String(edition._id) })
+  return { edition, workshops, register, registration }
+}
+const seats = async w => (await models.Workshop.findById(w._id)).currentParticipants
+async function workshopPayment(ticket, id, amount = 5000) {
+  return models.Payment.create({ clerkId: 'buyer', stripeSessionId: id, stripePaymentIntentId: id, amount, quantity: 1, status: 'completed', ticketId: String(ticket._id), ticketCategory: 'workshop' })
+}
+test('a refunded workshop ticket gives its seats back', async () => {
+  const { workshops, register } = await editionWorkshops(2, 2)
+  const ticket = await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true })
+  await workshopPayment(ticket, 'pi_seat')
+  assert.equal((await register(workshops[0])).ok, true)
+  assert.equal((await register(workshops[1])).ok, true)
+  // Another participant keeps their place.
+  await models.Registration.create({ userId: 'other', workshopId: String(workshops[0]._id) })
+  await models.Workshop.updateOne({ _id: workshops[0]._id }, { $inc: { currentParticipants: 1 } })
+  assert.equal((await fulfillment.refundPayment('pi_seat')).refunded, true)
+  assert.equal(await models.Registration.countDocuments({ userId: 'buyer' }), 0)
+  assert.equal(await models.Registration.countDocuments({ userId: 'other' }), 1)
+  assert.equal(await seats(workshops[0]), 1)
+  assert.equal(await seats(workshops[1]), 0)
+})
+test('a refund keeps seats while another ticket stands, and never undoes confirmed attendance', async () => {
+  const { workshops, register } = await editionWorkshops(2)
+  const ticket = await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true })
+  await workshopPayment(ticket, 'pi_first')
+  await workshopPayment(ticket, 'pi_second')
+  assert.equal((await register(workshops[0])).ok, true)
+  assert.equal((await register(workshops[1])).ok, true)
+  await fulfillment.refundPayment('pi_first')
+  assert.equal(await models.Registration.countDocuments({ userId: 'buyer' }), 2)
+  await models.Registration.updateOne({ workshopId: String(workshops[0]._id) }, { $set: { 'attendance.confirmed': true } })
+  await fulfillment.refundPayment('pi_second')
+  assert.deepEqual((await models.Registration.find({ userId: 'buyer' })).map(r => r.workshopId), [String(workshops[0]._id)])
+  assert.equal(await seats(workshops[0]), 1)
+  assert.equal(await seats(workshops[1]), 0)
+})
+test('a ticket bought for an archived edition does not open the current one', async () => {
+  const { workshops, register } = await editionWorkshops(1)
+  const ticket = await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true })
+  const old = await workshopPayment(ticket, 'pi_old')
+  await models.Payment.collection.updateOne({ _id: old._id }, { $set: { createdAt: new Date('2025-10-01T00:00:00Z') } })
+  await models.Edition.create({ projectId: new mongoose.Types.ObjectId(), year: 2025, title: 'Ediția trecută', status: 'archived', endDate: new Date('2025-11-16T23:59:59Z') })
+  assert.equal((await register(workshops[0])).code, 'ticket_required')
+  await workshopPayment(ticket, 'pi_new')
+  assert.equal((await register(workshops[0])).ok, true)
+})
+test('cancelling keeps to the registration window, the edition and confirmed attendance', async () => {
+  const { edition, workshops, register, registration } = await editionWorkshops(2)
+  await workshopPayment(await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true }), 'pi_cancel')
+  const cancel = (w, extra = {}) => registration.cancelUserRegistration({ userId: 'buyer', workshopId: String(w._id), activeEditionId: String(edition._id), ...extra })
+  assert.equal((await register(workshops[0])).ok, true)
+  assert.equal((await register(workshops[1])).ok, true)
+  assert.equal((await cancel(workshops[0], { registrationDeadline: new Date(Date.now() - 1000) })).code, 'not_open')
+  assert.equal((await cancel(workshops[0], { activeEditionId: null })).code, 'not_open')
+  assert.equal((await cancel(workshops[0], { activeEditionId: String(new mongoose.Types.ObjectId()) })).code, 'not_open')
+  await models.Workshop.updateOne({ _id: workshops[0]._id }, { $set: { status: 'completed' } })
+  assert.equal((await cancel(workshops[0])).code, 'not_open')
+  await models.Workshop.updateOne({ _id: workshops[0]._id }, { $set: { status: 'active' } })
+  await models.Registration.updateOne({ workshopId: String(workshops[1]._id) }, { $set: { 'attendance.confirmed': true } })
+  assert.equal((await cancel(workshops[1])).code, 'attended')
+  assert.equal(await models.Registration.countDocuments({ userId: 'buyer' }), 2)
+  assert.equal((await cancel(workshops[0], { registrationDeadline: new Date(Date.now() + 60000) })).ok, true)
+  assert.equal(await seats(workshops[0]), 0)
+  assert.equal((await cancel(workshops[0])).code, 'not_found')
+})
+test('a refunded add-on drops only the newest place above the limit', async () => {
+  const { workshops, register } = await editionWorkshops(3)
+  const base = await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true })
+  const addOn = await product({ category: 'workshop', type: 'path-extra', price: 20, extraWorkshops: 1 })
+  await workshopPayment(base, 'pi_base')
+  await workshopPayment(addOn, 'pi_extra', 2000)
+  for (const w of workshops) assert.equal((await register(w)).ok, true)
+  await fulfillment.refundPayment('pi_extra')
+  const kept = (await models.Registration.find({ userId: 'buyer' })).map(r => r.workshopId).sort()
+  assert.deepEqual(kept, [String(workshops[0]._id), String(workshops[1]._id)].sort())
+  assert.equal(await seats(workshops[2]), 0)
+})
+
+// Admin removal of a manual payment
+function paymentDeleteRoute() {
+  return load('src/app/api/admin/payments/delete/route.ts', {
+    'next/server': response, '@/lib/mongodb': connection, '@/models': models,
+    '@/lib/auth': { requireRole: async () => ({ role: 'admin' }), toAuthResponse: () => null },
+    '@/lib/validation': load('src/lib/validation.ts', { zod: zodModule }),
+  })
+}
+async function manualPayment(ticketOverrides = {}) {
+  const ticket = await product({ category: 'workshop', type: 'congres', ...ticketOverrides })
+  const payment = await models.Payment.create({ clerkId: 'buyer', stripeSessionId: 'manual_test_buyer', amount: 0, currency: 'RON', ticketId: String(ticket._id), ticketCategory: 'workshop', status: 'completed' })
+  await models.IssuedTicket.create({ ticketNumber: 1, clerkId: 'buyer', paymentId: String(payment._id), ticketTypeId: String(ticket._id), ticketTitle: 'Congres', ticketType: 'congres', category: 'workshop', pricePerTicket: 0 })
+  return payment
+}
+const deletePayment = (paymentId) => paymentDeleteRoute().DELETE({ json: async () => ({ paymentId }) })
+
+test('deleting a manual payment cancels its tickets instead of erasing them', async () => {
+  const payment = await manualPayment()
+  const result = await deletePayment(String(payment._id))
+  assert.equal(result.status, 200)
+  assert.equal(await models.Payment.countDocuments(), 0)
+  const tickets = await models.IssuedTicket.find({ paymentId: String(payment._id) }).lean()
+  assert.equal(tickets.length, 1)
+  assert.equal(tickets[0].status, 'cancelled')
+})
+test('a manual payment whose ticket was scanned at the door is kept', async () => {
+  const payment = await manualPayment()
+  await models.IssuedTicket.updateOne({ paymentId: String(payment._id) }, { $set: { entriesUsed: 1 } })
+  const result = await deletePayment(String(payment._id))
+  assert.equal(result.status, 409)
+  assert.match(result.body.error, /scanate/)
+  assert.equal(await models.Payment.countDocuments(), 1)
+})
+test('a manual workshop ticket with registrations is kept until they are released', async () => {
+  const payment = await manualPayment({ workshopAccess: true })
+  const workshop = await models.Workshop.create({ title: 'Atelier', description: 'Test', wsType: 'workshop', maxParticipants: 20 })
+  await models.Registration.create({ userId: 'buyer', workshopId: String(workshop._id) })
+  const result = await deletePayment(String(payment._id))
+  assert.equal(result.status, 409)
+  assert.match(result.body.error, /înscriere/)
+  assert.equal(await models.Payment.countDocuments(), 1)
+  assert.equal(await models.IssuedTicket.countDocuments({ status: 'active' }), 1)
+})
+test('a Stripe payment cannot be deleted from the admin', async () => {
+  const payment = await models.Payment.create({ clerkId: 'buyer', stripeSessionId: 'cs_live_x', stripePaymentIntentId: 'pi_live_x', amount: 2000, currency: 'RON', status: 'completed' })
+  const result = await deletePayment(String(payment._id))
+  assert.equal(result.status, 409)
+  assert.match(result.body.error, /Stripe/)
 })
 
 /** `ticket` overrides the PATH ticket the buyer holds, e.g. one that includes a third workshop. */

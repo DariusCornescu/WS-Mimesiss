@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { FaClock } from 'react-icons/fa';
+import { useNow } from '@/components/ui/Countdown';
 
 interface RegistrationCountdownProps {
   startTime?: string | null; // ISO string - when registrations open
   deadline?: string | null; // ISO string - when registrations close
+  /** Server time in epoch seconds, used until the browser clock is known. */
+  renderedAt: number;
 }
 
 interface TimeLeft {
@@ -17,200 +19,93 @@ interface TimeLeft {
 
 type CountdownPhase = 'before-start' | 'open' | 'closed';
 
-export default function RegistrationCountdown({ startTime, deadline }: RegistrationCountdownProps) {
-  const [timeLeft, setTimeLeft] = useState<TimeLeft | null>(null);
-  const [phase, setPhase] = useState<CountdownPhase>('closed');
+function split(differenceMs: number): TimeLeft {
+  return {
+    days: Math.floor(differenceMs / (1000 * 60 * 60 * 24)),
+    hours: Math.floor((differenceMs / (1000 * 60 * 60)) % 24),
+    minutes: Math.floor((differenceMs / 1000 / 60) % 60),
+    seconds: Math.floor((differenceMs / 1000) % 60),
+  };
+}
 
-  useEffect(() => {
-    const calculateTimeLeft = (): { timeLeft: TimeLeft | null; phase: CountdownPhase } => {
-      const now = Date.now();
-      const startTimestamp = startTime ? new Date(startTime).getTime() : null;
-      const deadlineTimestamp = deadline ? new Date(deadline).getTime() : null;
+export function countdownState(nowMs: number, startTime?: string | null, deadline?: string | null): { timeLeft: TimeLeft | null; phase: CountdownPhase } {
+  const startTimestamp = startTime ? new Date(startTime).getTime() : null;
+  const deadlineTimestamp = deadline ? new Date(deadline).getTime() : null;
+  if (startTimestamp && nowMs < startTimestamp) return { phase: 'before-start', timeLeft: split(startTimestamp - nowMs) };
+  if (deadlineTimestamp && nowMs > deadlineTimestamp) return { phase: 'closed', timeLeft: null };
+  if (deadlineTimestamp && nowMs < deadlineTimestamp) return { phase: 'open', timeLeft: split(deadlineTimestamp - nowMs) };
+  // No times set or registration is open indefinitely
+  return { phase: 'open', timeLeft: null };
+}
 
-      // Before registration starts
-      if (startTimestamp && now < startTimestamp) {
-        const difference = startTimestamp - now;
-        return {
-          phase: 'before-start',
-          timeLeft: {
-            days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-            hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-            minutes: Math.floor((difference / 1000 / 60) % 60),
-            seconds: Math.floor((difference / 1000) % 60),
-          }
-        };
-      }
+const pad = (value: number) => String(value).padStart(2, '0');
 
-      // After deadline has passed
-      if (deadlineTimestamp && now > deadlineTimestamp) {
-        return { phase: 'closed', timeLeft: null };
-      }
+/** "2 zile 05:12:09": days in words, the rest as a clock that never wraps. */
+function Remaining({ timeLeft }: { timeLeft: TimeLeft }) {
+  return (
+    <span className="whitespace-nowrap font-semibold tabular-nums text-foreground">
+      {timeLeft.days > 0 && <>{timeLeft.days} {timeLeft.days === 1 ? 'zi' : 'zile'}{' '}</>}
+      {pad(timeLeft.hours)}:{pad(timeLeft.minutes)}:{pad(timeLeft.seconds)}
+    </span>
+  );
+}
 
-      // Registration is open - show countdown to deadline
-      if (deadlineTimestamp && now < deadlineTimestamp) {
-        const difference = deadlineTimestamp - now;
-        return {
-          phase: 'open',
-          timeLeft: {
-            days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-            hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-            minutes: Math.floor((difference / 1000 / 60) % 60),
-            seconds: Math.floor((difference / 1000) % 60),
-          }
-        };
-      }
+const formatMoment = (iso: string) => new Date(iso).toLocaleDateString('ro-RO', {
+  day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest',
+});
 
-      // No times set or registration is open indefinitely
-      return { phase: 'open', timeLeft: null };
-    };
+const boxClass = 'mb-8 flex flex-col gap-1 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4';
 
-    // Initial calculation
-    const initial = calculateTimeLeft();
-    setTimeLeft(initial.timeLeft);
-    setPhase(initial.phase);
-
-    // Update every second
-    const timer = setInterval(() => {
-      const result = calculateTimeLeft();
-      setTimeLeft(result.timeLeft);
-      setPhase(result.phase);
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [startTime, deadline]);
+export default function RegistrationCountdown({ startTime, deadline, renderedAt }: RegistrationCountdownProps) {
+  // The server time stands in until hydration, so the first paint already
+  // shows the right phase instead of a placeholder 'closed' banner.
+  const now = (useNow() ?? renderedAt) * 1000;
+  const { timeLeft, phase } = countdownState(now, startTime, deadline);
 
   // Registration hasn't started yet
-  if (phase === 'before-start' && timeLeft) {
+  if (phase === 'before-start' && timeLeft && startTime) {
     return (
-      <div className="bg-orange-500/10 border border-orange-500 rounded-lg p-6">
-        <div className="flex items-center justify-center mb-4">
-          <FaClock className="h-6 w-6 mr-2 text-orange-500" />
-          <h3 className="text-xl font-bold text-foreground">
-            Înregistrările la workshop-uri se deschid în
-          </h3>
-        </div>
-        
-        <div className="grid grid-cols-4 gap-4 text-center">
-          <div className="bg-background/50 rounded-lg p-4">
-            <div className="text-3xl font-bold text-orange-500">
-              {timeLeft.days}
-            </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              {timeLeft.days === 1 ? 'Zi' : 'Zile'}
-            </div>
-          </div>
-          
-          <div className="bg-background/50 rounded-lg p-4">
-            <div className="text-3xl font-bold text-orange-500">
-              {timeLeft.hours}
-            </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              Ore
-            </div>
-          </div>
-          
-          <div className="bg-background/50 rounded-lg p-4">
-            <div className="text-3xl font-bold text-orange-500">
-              {timeLeft.minutes}
-            </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              Minute
-            </div>
-          </div>
-          
-          <div className="bg-background/50 rounded-lg p-4">
-            <div className="text-3xl font-bold text-orange-500">
-              {timeLeft.seconds}
-            </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              Secunde
-            </div>
-          </div>
-        </div>
-        
-        <p className="text-muted-foreground text-center mt-4 text-sm">
-          Conferințele rămân deschise pentru înregistrare în orice moment.
+      <section className={`${boxClass} border-warning/50 bg-warning/10`} aria-label="Înscrieri la workshopuri" data-phase={phase}>
+        <p className="flex min-w-0 items-center gap-2 text-foreground">
+          <FaClock className="shrink-0 text-warning" aria-hidden="true" />
+          <span>Înregistrările la workshop-uri se deschid în</span>
         </p>
-      </div>
+        <p className="flex flex-wrap items-baseline gap-x-2 pl-6 sm:pl-0">
+          <Remaining timeLeft={timeLeft} />
+          <time dateTime={startTime} className="text-xs text-muted-foreground">{formatMoment(startTime)}</time>
+        </p>
+      </section>
     );
   }
 
   // Registration is closed
   if (phase === 'closed') {
     return (
-      <div className="bg-destructive/10 border border-destructive rounded-lg p-6 text-center">
-        <FaClock className="h-8 w-8 mx-auto mb-3 text-destructive" />
-        <h3 className="text-xl font-bold text-destructive mb-2">
-          Înregistrările la workshop-uri s-au încheiat
-        </h3>
-        <p className="text-muted-foreground">
-          Termenul limită pentru înregistrări la workshop-uri a expirat. Conferințele rămân deschise.
+      <section className={`${boxClass} border-border bg-muted`} aria-label="Înscrieri la workshopuri" data-phase={phase}>
+        <p className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
+          <FaClock className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>Înregistrările la workshop-uri s-au încheiat</span>
         </p>
-      </div>
+        <p className="pl-6 text-muted-foreground sm:pl-0">Conferințele rămân deschise.</p>
+      </section>
     );
   }
 
   // Registration is open - show deadline countdown if available
   if (phase === 'open' && timeLeft && deadline) {
     return (
-      <div className="bg-primary/10 border border-primary rounded-lg p-6">
-        <div className="flex items-center justify-center mb-4">
-          <FaClock className="h-6 w-6 mr-2 text-accent" />
-          <h3 className="text-xl font-bold text-foreground">
-            Timp rămas pentru înregistrări la workshop-uri
-          </h3>
-        </div>
-        
-        <div className="grid grid-cols-4 gap-4 text-center">
-          <div className="bg-background/50 rounded-lg p-4">
-            <div className="text-3xl font-bold text-accent">
-              {timeLeft.days}
-            </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              {timeLeft.days === 1 ? 'Zi' : 'Zile'}
-            </div>
-          </div>
-          
-          <div className="bg-background/50 rounded-lg p-4">
-            <div className="text-3xl font-bold text-accent">
-              {timeLeft.hours}
-            </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              Ore
-            </div>
-          </div>
-          
-          <div className="bg-background/50 rounded-lg p-4">
-            <div className="text-3xl font-bold text-accent">
-              {timeLeft.minutes}
-            </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              Minute
-            </div>
-          </div>
-          
-          <div className="bg-background/50 rounded-lg p-4">
-            <div className="text-3xl font-bold text-accent">
-              {timeLeft.seconds}
-            </div>
-            <div className="text-sm text-muted-foreground mt-1">
-              Secunde
-            </div>
-          </div>
-        </div>
-        
-        <p className="text-center text-sm text-muted-foreground mt-4">
-          Înregistrările la workshop-uri se închid pe {new Date(deadline).toLocaleDateString('ro-RO', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-          <br />
-          <span className="text-xs">Conferințele rămân deschise pentru înregistrare</span>
+      <section className={`${boxClass} border-border bg-card`} aria-label="Înscrieri la workshopuri" data-phase={phase}>
+        <p className="flex min-w-0 items-center gap-2 text-foreground">
+          <FaClock className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>Timp rămas pentru înregistrări la workshop-uri</span>
         </p>
-      </div>
+        <p className="flex flex-wrap items-baseline gap-x-2 pl-6 sm:pl-0">
+          <Remaining timeLeft={timeLeft} />
+          <span className="text-xs text-muted-foreground">
+            până pe <time dateTime={deadline}>{formatMoment(deadline)}</time>. Conferințele rămân deschise pentru înregistrare.
+          </span>
+        </p>
+      </section>
     );
   }
 

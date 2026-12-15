@@ -1,238 +1,163 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { headers } from 'next/headers'
 import { Workshop, Registration, User } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { requireRole, requireRoleAction } from '@/lib/auth'
-import type { User as UserType, Workshop as WorkshopType, UserWithAttendance } from '@/types/models'
+import type { User as UserType, Workshop as WorkshopType } from '@/types/models'
 import { backfillRegistrationLog, logRegistrationChanges, registerUserForWorkshop } from '@/lib/registration'
 import { getActiveEdition } from '@/lib/editions'
 import { parseWith, workshopInput } from '@/lib/validation'
+import { escapeCsvCell } from '@/lib/csv'
 import { syncPathWorkshops } from '@/lib/path-choice'
 import { getUncachedAppSettings } from '@/lib/settings'
 
-export async function createWorkshop(formData: FormData) {
-  await requireRole('admin')
+// Public site address for report links; the same origin as the root layout's
+// metadataBase, never taken from the request's Host header.
+const SITE_URL = 'https://asmm.ro'
 
-  await connectDB()
+export type WorkshopFormResult = { success: true; workshopId: string } | { success: false; error: string }
 
-  // Extract form data
-  const title = formData.get('title') as string
-  const description = formData.get('description') as string
-  const date = formData.get('date') as string
-  const time = formData.get('time') as string
-  const location = formData.get('location') as string
-  const instructor = formData.get('instructor') as string
-  const maxParticipantsRaw = formData.get('maxParticipants') as string
-  const maxParticipants = Number(maxParticipantsRaw)
-  const wsType = (formData.get('type') as string) || ''
-  const url = (formData.get('url') as string) || ''
-
-  const parsed = parseWith(workshopInput, {
-    title,
-    description,
-    maxParticipants,
-    wsType: (wsType || 'workshop').toLowerCase(),
-    url,
-  })
-
-  if (!parsed.ok) {
-    throw new Error(parsed.error)
+function readWorkshopForm(formData: FormData) {
+  const text = (name: string) => {
+    const value = formData.get(name)
+    return typeof value === 'string' ? value : null
   }
+  const wsType = (text('type') || 'workshop').toLowerCase()
+  return {
+    title: text('title') ?? '',
+    description: text('description') ?? '',
+    date: text('date'),
+    time: text('time') ?? '',
+    location: text('location') ?? '',
+    instructor: text('instructor') ?? '',
+    maxParticipants: Number(text('maxParticipants')),
+    wsType,
+    url: text('url') ?? '',
+  }
+}
+
+// A date input submits YYYY-MM-DD; an empty value clears the date.
+function parseWorkshopDate(value: string) {
+  if (!value.trim()) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+// Server action errors are masked in production builds, so failures are
+// returned as values the form can show instead of being thrown.
+export async function createWorkshop(formData: FormData): Promise<WorkshopFormResult> {
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
+  const input = readWorkshopForm(formData)
+  const parsed = parseWith(workshopInput, input)
+  if (!parsed.ok) return { success: false, error: parsed.error }
 
   try {
-    // Parse and validate date
-    let parsedDate = null;
-    if (date && date.trim()) {
-      const dateObj = new Date(date);
-      if (!isNaN(dateObj.getTime())) {
-        parsedDate = dateObj;
-      }
-    }
-
+    await connectDB()
     // Workshops belong to the active edition; refuse to create orphans
     // that no public listing would ever show.
     const activeEdition = await getActiveEdition()
     if (!activeEdition) {
-      throw new Error('Nu există o ediție activă. Marchează o ediție ca activă (db.editions.updateOne({year: N}, {$set: {status: "active"}})) înainte de a crea workshopuri.')
+      return { success: false, error: 'Nu există o ediție activă. Marchează o ediție ca activă înainte de a crea workshopuri.' }
     }
 
-    // Create the workshop
     const workshop = await Workshop.create({
       title: parsed.data.title,
       description: parsed.data.description,
-      date: parsedDate ?? undefined,
-      time: time || undefined,
-      location: location || '',
+      // Mongoose 9 types reject null here, so unset fields are left out.
+      date: parseWorkshopDate(input.date ?? '') ?? undefined,
+      time: input.time || undefined,
+      location: input.location,
       maxParticipants: parsed.data.maxParticipants,
       currentParticipants: 0,
-      instructor: instructor || '',
+      instructor: input.instructor,
       wsType: parsed.data.wsType,
       status: 'active',
       editionId: activeEdition._id,
-      url: url || '',
+      url: parsed.data.url || '',
     })
 
-    // Revalidate the admin workshops page
     revalidatePath('/admin/workshops')
-
     return { success: true, workshopId: String(workshop._id) }
   } catch (error) {
     console.error('Error creating workshop:', error)
-    const message = error instanceof Error ? error.message : 'Unknown error occurred'
-    throw new Error('Failed to create workshop: ' + message)
+    return { success: false, error: 'Workshopul nu a putut fi creat. Încearcă din nou.' }
   }
 }
 
-export async function updateWorkshop(workshopId: string, formData: FormData) {
-  await requireRole('admin')
-
-  await connectDB()
-
-  // Extract form data
-  const title = formData.get('title') as string
-  const description = formData.get('description') as string ?? ''
-  const date = formData.get('date') as string ?? ''
-  const time = formData.get('time') as string ?? ''
-  const location = formData.get('location') as string ?? ''
-  const instructor = formData.get('instructor') as string ?? ''
-  const maxParticipants = parseInt(formData.get('maxParticipants') as string) ?? 0
-  const wsType = formData.get('type') as string ?? 'workshop'
-  const url = formData.get('url') as string ?? ''
-
-  console.log('updateWorkshop: received url=', url)
-
-  const parsed = parseWith(workshopInput, {
-    title,
-    description,
-    maxParticipants,
-    wsType: (wsType || 'workshop').toLowerCase(),
-    url,
-  })
-
-  if (!parsed.ok) {
-    throw new Error(parsed.error)
-  }
+export async function updateWorkshop(workshopId: string, formData: FormData): Promise<WorkshopFormResult> {
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
+  const input = readWorkshopForm(formData)
+  const parsed = parseWith(workshopInput, input)
+  if (!parsed.ok) return { success: false, error: parsed.error }
 
   try {
-    // Get the existing workshop to check current participants
+    await connectDB()
     const existingWorkshop = await Workshop.findById(workshopId)
+    if (!existingWorkshop) return { success: false, error: 'Workshopul nu a fost găsit.' }
 
-    if (!existingWorkshop) {
-      throw new Error('Workshop not found')
-    }
-
-    // Validate that max participants is not less than current participants
-    if (maxParticipants < existingWorkshop.currentParticipants) {
-      throw new Error(`Maximum participants cannot be less than current participants (${existingWorkshop.currentParticipants})`)
-    }
-
-    // Parse and validate date
-    let parsedDate = null;
-    if (date && date.trim()) {
-      const dateObj = new Date(date);
-      if (!isNaN(dateObj.getTime())) {
-        parsedDate = dateObj;
+    if (parsed.data.maxParticipants < existingWorkshop.currentParticipants) {
+      return {
+        success: false,
+        error: `Numărul maxim de participanți nu poate fi mai mic decât numărul de înscriși (${existingWorkshop.currentParticipants}).`,
       }
     }
 
-    // Update the workshop
     const workshop = await Workshop.findByIdAndUpdate(
       workshopId,
       {
         title: parsed.data.title,
         description: parsed.data.description,
-        date: parsedDate,
-        time: time || null,
-        location: location || '',
+        // A form without a date field leaves the stored date untouched.
+        ...(input.date === null ? {} : { date: parseWorkshopDate(input.date) }),
+        time: input.time || null,
+        location: input.location,
         maxParticipants: parsed.data.maxParticipants,
-        instructor: instructor || '',
+        instructor: input.instructor,
         wsType: parsed.data.wsType,
-        url: url || '',
+        url: parsed.data.url || '',
       },
       { new: true }
     )
+    if (!workshop) return { success: false, error: 'Workshopul nu a fost găsit.' }
 
-    if (!workshop) {
-      throw new Error('Workshop not found')
-    }
-
-    // Revalidate the admin workshops page
     revalidatePath('/admin/workshops')
-
+    revalidatePath(`/congres/workshops/${workshopId}`)
     return { success: true, workshopId: String(workshop._id) }
   } catch (error) {
     console.error('Error updating workshop:', error)
-    throw new Error('Failed to update workshop')
+    return { success: false, error: 'Workshopul nu a putut fi actualizat. Încearcă din nou.' }
   }
 }
 
-export async function deleteWorkshop(workshopId: string) {
-  await requireRole('admin')
-
-  await connectDB()
+export async function deleteWorkshop(workshopId: string): Promise<{ success: true } | { success: false; error: string }> {
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
 
   try {
-    // Keep a trace of who was registered: the registrations go with the
-    // workshop, and the history needs the title while it still exists.
-    const registered = await Registration.find({ workshopId }).select('userId').lean() as unknown as { userId: string }[]
-    await logRegistrationChanges(registered.map(({ userId }) => ({ userId, workshopId, action: 'workshop_deleted' as const, by: 'admin' as const })))
+    await connectDB()
 
-    // Then delete all registrations for this workshop
-    await Registration.deleteMany({ workshopId })
-
-    // Then delete the workshop
-    const workshop = await Workshop.findByIdAndDelete(workshopId)
-
+    const workshop = await Workshop.findById(workshopId).select('_id').lean()
     if (!workshop) {
-      throw new Error('Workshop not found')
+      return { success: false, error: 'Workshopul nu a fost găsit. Reîncarcă pagina.' }
     }
 
-    // Revalidate the admin workshops page
+    // Registrations (and their attendance) go with the workshop. Keep a trace
+    // of who was registered first, while the title still exists.
+    const registered = await Registration.find({ workshopId }).select('userId').lean() as unknown as { userId: string }[]
+    await logRegistrationChanges(registered.map(({ userId }) => ({ userId, workshopId, action: 'workshop_deleted' as const, by: 'admin' as const })))
+    await Registration.deleteMany({ workshopId })
+    await Workshop.findByIdAndDelete(workshopId)
+
     revalidatePath('/admin/workshops')
+    revalidatePath('/congres/workshops')
 
     return { success: true }
   } catch (error) {
     console.error('Error deleting workshop:', error)
-    throw new Error('Failed to delete workshop')
-  }
-}
-
-
-export async function getRegistrations(workshopId: string): Promise<UserWithAttendance[]> {
-  await requireRole('admin')
-
-  await connectDB()
-
-  try {
-    const registrations = await Registration.find({ workshopId }).lean()
-
-    const users = await User.find({
-      clerkId: { $in: registrations.map(reg => reg.userId) }
-    }).lean<UserType[]>()
-
-    // Map users with their attendance information
-    const usersWithAttendance: UserWithAttendance[] = users.map((user) => {
-      const registration = registrations.find(reg => reg.userId === user.clerkId)
-      return {
-        _id: String(user._id),
-        clerkId: user.clerkId,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        role: user.role,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-        userType: user.userType,
-        attendance: registration?.attendance || { confirmed: false }
-      }
-    })
-
-    return usersWithAttendance
-  } catch (error) {
-    console.error('Error fetching registrations:', error)
-    throw new Error('Failed to fetch registrations')
+    return { success: false, error: 'Workshopul nu a putut fi șters. Încearcă din nou.' }
   }
 }
 
@@ -242,12 +167,6 @@ export async function generateWorkshopsReport(): Promise<string> {
   await connectDB()
 
   try {
-    // Get the current host from headers
-    const headersList = await headers()
-    const host = headersList.get('host') || 'asmm.ro'
-    const protocol = host.includes('localhost') ? 'http' : 'https'
-    const baseUrl = `${protocol}://${host}`
-
     // Fetch all workshops with their registrations
     const workshopsData = await Workshop.find({}).sort({ date: 1 }).lean() as unknown as WorkshopType[]
 
@@ -289,9 +208,10 @@ export async function generateWorkshopsReport(): Promise<string> {
         }
       ])
 
-      const workshopName = `"${(workshop.title || '').replace(/"/g, '""')}"` // Escape quotes
-      const workshopType = `"${(workshop.wsType || '').replace(/"/g, '""')}"` // Escape quotes
-      const workshopLink = `"${baseUrl}/workshops/${workshop._id}"`
+      // Cells are quoted and formula-neutralised: names come from participants.
+      const workshopName = escapeCsvCell(workshop.title)
+      const workshopType = escapeCsvCell(workshop.wsType)
+      const workshopLink = escapeCsvCell(`${SITE_URL}/congres/workshops/${workshopId}`)
 
       if (registrationsWithUsers.length === 0) {
         // Workshop with no registrations
@@ -299,9 +219,9 @@ export async function generateWorkshopsReport(): Promise<string> {
       } else {
         // Add a row for each registered user
         for (const reg of registrationsWithUsers) {
-          const firstName = `"${(reg.user?.firstName || '').replace(/"/g, '""')}"`
-          const lastName = `"${(reg.user?.lastName || '').replace(/"/g, '""')}"`
-          const email = `"${(reg.user?.email || '').replace(/"/g, '""')}"`
+          const firstName = escapeCsvCell(reg.user?.firstName)
+          const lastName = escapeCsvCell(reg.user?.lastName)
+          const email = escapeCsvCell(reg.user?.email)
           
           csvRows.push(`${workshopName},${workshopType},${workshopLink},${firstName},${lastName},${email}`)
         }

@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import AuthBoundary from '@/components/auth/AuthBoundary';
+import MobileTabBar from '@/components/navigation/MobileTabBar';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Analytics } from '@vercel/analytics/react';
 import GoogleAnalytics from '@/components/analytics/GoogleAnalytics';
@@ -11,6 +12,8 @@ import Footer from "@/components/ui/Footer";
 import { AppSettingsProvider } from '@/contexts/AppSettingsContext';
 import { getAppSettings } from '@/lib/settings';
 import PublicSurface from '@/components/asociatie/PublicSurface';
+import { BRAND } from '@/lib/brand';
+import { OG_IMAGE, SITE_URL } from '@/lib/site';
 
 const inter = Inter({
   variable: "--font-inter",
@@ -29,7 +32,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://asmm.ro"),
+  metadataBase: new URL(SITE_URL),
   // Radacina site-ului este acum asociatia; congresul isi pune propria
   // metadata din src/app/congres/layout.tsx.
   title: {
@@ -38,15 +41,13 @@ export const metadata: Metadata = {
   },
   description: "Asociația Studenților în Medicină Militară (ASMM) — proiectele, echipa și congresul MIMESISS. Workshopuri practice, conferințe și comunicări științifice pentru studenții la medicina militară.",
   keywords: [
-    "MIMESISS",
-    "MIMESISS 2025",
-    "medicina militară",
-    "conferință medicală",
-    "studenți medicină",
-    "comunicări științifice",
     "ASMM",
-    "Dr. Carol Davila",
-    "noiembrie 2025",
+    "MIMESISS",
+    "PATH",
+    "medicina militară",
+    "studenți medicină",
+    "workshopuri medicale",
+    "comunicări științifice",
     "congres medical",
     "cercetare medicală",
     "medicină de urgență"
@@ -71,24 +72,17 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "ro_RO",
-    url: "https://asmm.ro",
+    url: "/",
     siteName: "ASMM",
     title: "ASMM — Asociația Studenților în Medicină Militară",
     description: "Asociația Studenților în Medicină Militară (ASMM) — proiectele, echipa și congresul MIMESISS. Workshopuri practice, conferințe și comunicări științifice pentru studenții la medicina militară.",
-    images: [
-      {
-        url: "/og-image.jpg",
-        width: 1200,
-        height: 630,
-        alt: "MIMESISS 2025 - Conferința de medicină militară pentru studenți",
-      },
-    ],
+    images: [OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: "ASMM — Asociația Studenților în Medicină Militară",
     description: "Asociația Studenților în Medicină Militară (ASMM) — proiectele, echipa și congresul MIMESISS. Workshopuri practice, conferințe și comunicări științifice pentru studenții la medicina militară.",
-    images: ["/og-image.jpg"],
+    images: [OG_IMAGE.url],
     creator: "@asmm_romania",
   },
   robots: {
@@ -102,17 +96,15 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  verification: {
-    google: "your-google-verification-code",
-  },
-  category: "healthcare",
-  classification: "Medical Conference",
-  other: {
-    "event-date": "2025-11-13",
-    "event-location": "Spitalul universitar de urgență militar central Dr. Carol Davila",
-    "event-type": "Medical Conference",
-    "target-audience": "Medical Students",
-  },
+  category: "education",
+};
+
+// The browser bar matches the burgundy header, and `cover` lets the
+// env(safe-area-inset-*) paddings in the header and stories take effect.
+export const viewport: Viewport = {
+  themeColor: BRAND.header,
+  viewportFit: 'cover',
+  colorScheme: 'dark',
 };
 
 export default async function RootLayout({
@@ -137,10 +129,11 @@ export default async function RootLayout({
             <ToastProvider>
               <PublicSurface>
                 <Header />
-                <main id="site-main" tabIndex={-1} className="min-h-[calc(100svh-5.375rem)] bg-gradient-to-br from-background via-background/95 to-background">
+                <main id="site-main" tabIndex={-1} className="min-h-[calc(100svh-var(--header-h))] bg-gradient-to-br from-background via-background/95 to-background">
                   {children}
                 </main>
                 <Footer />
+                <MobileTabBar />
               </PublicSurface>
             </ToastProvider>
           </AppSettingsProvider>

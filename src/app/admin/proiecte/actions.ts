@@ -186,21 +186,27 @@ export async function duplicateProject(id: string): Promise<ProjectFormState> {
   redirect(`/admin/proiecte/edit/${copyId}`)
 }
 
-export async function deleteProject(formData: FormData) {
-  await requireAdmin()
+export async function deleteProject(id: string): Promise<ProjectFormState> {
+  try {
+    await requireAdmin()
 
-  const id = formData.get('id')
-  if (typeof id !== 'string' || !id) throw new Error('Lipsește id-ul proiectului')
-  if (!isValidObjectId(id)) throw new Error('Identificator de proiect invalid')
+    if (typeof id !== 'string' || !id) return { error: 'Lipsește id-ul proiectului.' }
+    if (!isValidObjectId(id)) return { error: 'Identificator de proiect invalid.' }
 
-  const doc = await Project.findById(id).lean<ProjectDoc>()
-  if (!doc) throw new Error('Proiectul nu a fost găsit')
+    const doc = await Project.findById(id).lean<ProjectDoc>()
+    if (!doc) return { error: 'Proiectul nu a fost găsit. Reîncarcă pagina.' }
 
-  // Congresul are ediții și workshopuri legate de el; ștergerea l-ar orfaniza.
-  if (doc.kind === 'congress') {
-    throw new Error('Proiectul congres nu poate fi șters — are ediții și workshopuri legate de el')
+    // Congresul are ediții și workshopuri legate de el; ștergerea l-ar orfaniza.
+    if (doc.kind === 'congress') {
+      return { error: 'Proiectul congres nu poate fi șters — are ediții și workshopuri legate de el.' }
+    }
+
+    await Project.findByIdAndDelete(id)
+    revalidateProjectPages(doc.slug)
+    return {}
+  } catch (error) {
+    if (error instanceof AuthError) return { error: error.message }
+    console.error('Project delete failed', error)
+    return { error: 'Proiectul nu a putut fi șters. Încearcă din nou.' }
   }
-
-  await Project.findByIdAndDelete(id)
-  revalidateProjectPages(doc.slug)
 }

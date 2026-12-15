@@ -3,6 +3,7 @@ import type Stripe from 'stripe'
 import connectDB from '@/lib/mongodb'
 import { Payment, Counter, IssuedTicket, User } from '@/models'
 import { PaymentAttempt, type PaymentAttemptRecord } from '@/models/PaymentAttempt'
+import { releaseUnentitledRegistrations } from '@/lib/registration'
 
 class FulfillmentAlreadyComplete extends Error {}
 
@@ -122,6 +123,14 @@ export async function refundPayment(paymentIntentId: string): Promise<{ refunded
         ],
       }).session(session)
       if (payments.length === 0) {
+        // The refund can arrive before fulfillment ever ran (a failed webhook
+        // followed by a refund in the dashboard). Cancelling the attempt makes a
+        // later fulfillment refuse to issue tickets for money already returned.
+        await PaymentAttempt.updateMany(
+          { stripePaymentIntentId: paymentIntentId },
+          { $set: { status: 'cancelled' } },
+          { session },
+        )
         result = { refunded: false }
         return
       }
@@ -141,6 +150,12 @@ export async function refundPayment(paymentIntentId: string): Promise<{ refunded
         { $set: { status: 'cancelled' } },
         { session },
       )
+      // Workshop seats belong to paying holders: give back the places this
+      // refund took away, in the same transaction as the refund itself.
+      for (const clerkId of new Set(payments.map(p => p.clerkId))) {
+        const released = await releaseUnentitledRegistrations(clerkId, session)
+        if (released.length > 0) console.warn(`Refund released ${released.length} workshop registration(s): ${released.join(', ')}`)
+      }
       result = { refunded: true, count: payments.length }
     })
   } finally {

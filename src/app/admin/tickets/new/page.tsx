@@ -49,7 +49,11 @@ export default function NewTicketPage() {
 
 		startTransition(async () => {
 			try {
-				await createTicket(data)
+				const result = await createTicket(data)
+				if (!result.success) {
+					setError(result.error)
+					return
+				}
 				router.push('/admin/tickets')
 			} catch (err) {
 				setError(err instanceof Error ? err.message : 'A apărut o eroare')

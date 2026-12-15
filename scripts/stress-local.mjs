@@ -103,7 +103,7 @@ try {
     '@/lib/registration': registration,
     '@/lib/ticket-products': load('src/lib/ticket-products.ts'),
   })
-  const fulfillment = load('src/lib/payment-fulfillment.ts', { mongoose, '@/models': models, '@/models/PaymentAttempt': attempts, '@/lib/mongodb': connection })
+  const fulfillment = load('src/lib/payment-fulfillment.ts', { mongoose, '@/models': models, '@/models/PaymentAttempt': attempts, '@/lib/mongodb': connection, '@/lib/registration': registration })
   const editionId = new mongoose.Types.ObjectId()
   const action = load('src/app/congres/workshops/actions.ts', {
     mongoose, '@/models': models, '@/lib/mongodb': connection, '@/lib/registration': registration,

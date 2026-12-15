@@ -38,6 +38,7 @@
     "@vercel/analytics": "^1.5.0",
     "@vercel/speed-insights": "^1.2.0",
     "file-saver": "^2.0.5",
+    "jsqr": "1.4.0",
     "jszip": "^3.10.2",
     "mongoose": "9.13.5",
     "next": "^16.4.6",

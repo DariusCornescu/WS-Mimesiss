@@ -6,6 +6,11 @@ import { constructEvent } from '@/lib/stripe'
 import { fulfillPayment, PermanentFulfillmentError, refundPayment } from '@/lib/payment-fulfillment'
 
 export const runtime = 'nodejs'
+
+function intentIdOf(value: string | Stripe.PaymentIntent | null | undefined) {
+  return typeof value === 'string' ? value : value?.id
+}
+
 export async function POST(request: Request) {
   const signature = request.headers.get('stripe-signature')
   if (!signature) return NextResponse.json({ error: 'No signature' }, { status: 400 })
@@ -31,12 +36,33 @@ export async function POST(request: Request) {
         }
         throw error
       }
-    } else if (event.type === 'charge.refunded' || event.type === 'charge.dispute.created') {
-      const charge = event.data.object as { payment_intent?: string | Stripe.PaymentIntent | null }
-      const paymentIntentId = typeof charge.payment_intent === 'string'
-        ? charge.payment_intent
-        : charge.payment_intent?.id
-      if (paymentIntentId) {
+    } else if (event.type === 'charge.refunded') {
+      const charge = event.data.object as Stripe.Charge
+      const paymentIntentId = intentIdOf(charge.payment_intent)
+      // Stripe also sends this event for partial refunds (a goodwill refund or
+      // the add-on alone). Only a full refund voids the tickets.
+      if (paymentIntentId && charge.refunded) {
+        await refundPayment(paymentIntentId)
+      } else if (paymentIntentId) {
+        console.warn('Partial refund left tickets in place', {
+          eventId: event.id,
+          paymentIntentId,
+          amountRefunded: charge.amount_refunded,
+        })
+      }
+    } else if (event.type === 'charge.dispute.created') {
+      // Disputes often start as inquiries and can be won, so tickets stay valid
+      // until the dispute is lost.
+      const dispute = event.data.object as Stripe.Dispute
+      console.warn('Payment disputed; tickets stay valid until the dispute closes', {
+        eventId: event.id,
+        paymentIntentId: intentIdOf(dispute.payment_intent),
+        status: dispute.status,
+      })
+    } else if (event.type === 'charge.dispute.closed') {
+      const dispute = event.data.object as Stripe.Dispute
+      const paymentIntentId = intentIdOf(dispute.payment_intent)
+      if (paymentIntentId && dispute.status === 'lost') {
         await refundPayment(paymentIntentId)
       }
     } else if (event.type === 'payment_intent.canceled') {

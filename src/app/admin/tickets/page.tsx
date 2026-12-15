@@ -26,7 +26,7 @@ export default async function AdminTicketsPage() {
   const addTicketAction = (
     <Link
       href="/admin/tickets/new"
-      className="inline-flex min-h-11 items-center justify-center rounded-md border border-accent/50 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center rounded-md border border-accent/50 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <FaTicketAlt aria-hidden="true" className="mr-2 h-4 w-4" />
       Adaugă bilet

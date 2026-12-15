@@ -107,6 +107,26 @@ test('webhook verifies real Stripe signatures and refuses altered or wrong-envir
   process.env.STRIPE_SECRET_KEY = ''
   assert.equal((await POST(webhook())).status, 400)
 })
+test('only a full refund or a lost dispute voids the tickets', async () => {
+  process.env.STRIPE_SECRET_KEY = 'sk_test_fixture'
+  let event
+  const refunds = []
+  const { POST } = loadWebhook({
+    '@/lib/stripe': { constructEvent: () => event },
+    '@/lib/payment-fulfillment': { ...fulfillmentStub, refundPayment: async id => { refunds.push(id) } },
+  })
+  const send = (type, object) => {
+    event = { id: 'evt_' + type, livemode: false, type, data: { object } }
+    return POST(signedWebhookRequest())
+  }
+  assert.equal((await send('charge.refunded', { payment_intent: 'pi_partial', refunded: false, amount_refunded: 2000 })).status, 200)
+  assert.equal((await send('charge.dispute.created', { payment_intent: 'pi_disputed', status: 'needs_response' })).status, 200)
+  assert.equal((await send('charge.dispute.closed', { payment_intent: 'pi_won', status: 'won' })).status, 200)
+  assert.deepEqual(refunds, [])
+  await send('charge.refunded', { payment_intent: { id: 'pi_full' }, refunded: true, amount_refunded: 5000 })
+  await send('charge.dispute.closed', { payment_intent: 'pi_lost', status: 'lost' })
+  assert.deepEqual(refunds, ['pi_full', 'pi_lost'])
+})
 test('failed fulfillment asks Stripe to retry instead of acknowledging success', async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_fixture'
   const { POST } = loadWebhook({
@@ -140,4 +160,86 @@ test('CSV exports cannot turn participant names into spreadsheet formulas', () =
   const { escapeCsvCell } = load('src/lib/csv.ts')
   for (const name of ['=1+1', '+SUM(1,2)', '@SUM(A1)', '-1+2', '  =1+1']) assert.ok(escapeCsvCell(name).startsWith('"' + "'"))
   assert.equal(escapeCsvCell('Ana "Test"'), '"Ana ""Test"""')
+})
+
+class FakeAuthError extends Error { constructor(status) { super('auth'); this.status = status } }
+function staffAuth(role) {
+  return {
+    requireRole: async (...roles) => {
+      if (!role) throw new FakeAuthError(401)
+      if (!roles.includes(role)) throw new FakeAuthError(403)
+      return { clerkId: 'staff_' + role, role }
+    },
+    toAuthResponse: error => error instanceof FakeAuthError ? { body: { error: 'auth' }, status: error.status } : null,
+  }
+}
+const validation = load('src/lib/validation.ts', { zod: await import('zod') })
+const registrationId = '64b7f0c2a1b2c3d4e5f60718'
+
+test('moderators cannot revoke attendance, and the path user must own the registration', async () => {
+  const updates = []
+  const loadPatch = role => load('src/app/api/admin/attendance/[userId]/route.ts', {
+    'next/server': response, '@/lib/auth': staffAuth(role), '@/lib/validation': validation,
+    '@/lib/mongodb': { default: async () => ({ connection: { readyState: 1 } }), __esModule: true },
+    '@/models': { Registration: { findOneAndUpdate: async (filter, update) => { updates.push({ filter, update }); return filter.userId === 'user_A' ? { _id: filter._id } : null } } },
+  }).PATCH
+  const request = confirmed => ({ json: async () => ({ registrationId, confirmed }) })
+  const params = userId => ({ params: Promise.resolve({ userId }) })
+
+  assert.equal((await loadPatch('moderator')(request(false), params('user_A'))).status, 403)
+  assert.equal(updates.length, 0)
+  assert.equal((await loadPatch('moderator')(request(true), params('user_A'))).status, 200)
+  assert.deepEqual(JSON.parse(JSON.stringify(updates[0].filter)), { _id: registrationId, userId: 'user_A' })
+  // The registration belongs to A while the request names B: nothing matches.
+  assert.equal((await loadPatch('admin')(request(false), params('user_B'))).status, 404)
+  assert.equal((await loadPatch('admin')(request(false), params('user_A'))).status, 200)
+})
+
+test('attendee lookup is staff only, escapes the query and returns minimal fields', async () => {
+  let userQuery = null
+  const users = [{ clerkId: 'user_1', firstName: 'Ana', lastName: 'Popescu', email: 'ana@example.com' }]
+  const loadGet = role => load('src/app/api/admin/attendance/lookup/route.ts', {
+    'next/server': response, '@/lib/auth': staffAuth(role),
+    '@/lib/mongodb': { default: async () => {}, __esModule: true },
+    '@/lib/request-security': { limitRequests: async () => {}, requestErrorResponse: () => null },
+    '@/models': {
+      Registration: { distinct: async () => ['user_1'] },
+      User: { find: filter => { userQuery = filter; const chain = { select: () => chain, limit: () => chain, lean: async () => users }; return chain } },
+    },
+  }).GET
+  const request = q => ({ nextUrl: new URL('https://asmm.ro/api/admin/attendance/lookup?q=' + encodeURIComponent(q)), headers: new Headers() })
+
+  assert.equal((await loadGet(null)(request('ana pop'))).status, 401)
+  assert.equal((await loadGet('user')(request('ana pop'))).status, 403)
+  assert.equal((await loadGet('moderator')(request('an'))).status, 400)
+  assert.equal(userQuery, null)
+
+  const result = await loadGet('moderator')(request('ana .*'))
+  assert.equal(result.status, 200)
+  assert.deepEqual(JSON.parse(JSON.stringify(result.body)), { results: [{ id: 'user_1', name: 'Ana Popescu', email: 'ana@example.com' }] })
+  assert.deepEqual(JSON.parse(JSON.stringify(userQuery.clerkId)), { $in: ['user_1'] })
+  assert.equal(userQuery.$and[1].$or[0].firstName.source, '\\.\\*')
+})
+
+test('undoing the last entry clears the recorded validation', async () => {
+  const calls = []
+  const doc = { _id: registrationId, status: 'used', entriesUsed: 1, usedAt: new Date(), usedBy: 'staff_admin' }
+  const { PATCH } = load('src/app/api/admin/tickets/status/route.ts', {
+    'next/server': response, '@/lib/auth': staffAuth('admin'), '@/lib/validation': validation,
+    '@/lib/ticket-entries': load('src/lib/ticket-entries.ts'),
+    '@/lib/ticket-entitlements': { workshopsForTickets: async () => new Map() },
+    '@/models': { IssuedTicket: {
+      findById: () => ({ lean: async () => ({ ...doc }) }),
+      findOneAndUpdate: async (filter, update) => {
+        calls.push({ filter, update })
+        if (update.$inc) { doc.entriesUsed += update.$inc.entriesUsed; doc.status = 'active' }
+        if (update.$unset) { delete doc.usedAt; delete doc.usedBy }
+        return { ...doc }
+      },
+    } },
+  })
+  const res = await PATCH({ json: async () => ({ ticketId: registrationId, status: 'active' }) })
+  assert.equal(res.status, 200)
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), { filter: { _id: registrationId, entriesUsed: 0 }, update: { $unset: { usedAt: 1, usedBy: 1 } } })
+  assert.equal(res.body.ticket.usedAt, undefined)
 })

@@ -5,14 +5,13 @@ import type { ProjectCard } from '@/lib/projects'
 import type { Partner } from '@/lib/partner-types'
 import type { UpcomingEvent } from '@/lib/events'
 import { associationMission, associationPillars, associationStats } from '@/lib/association-content'
+import { homeCards, homeHeroActions, type HomeCard } from '@/lib/home-highlights'
 import Countdown from '@/components/ui/Countdown'
 import PartnerMarquee from './PartnerMarquee'
 import styles from './AssociationHome.module.css'
 
 const INSTAGRAM_URL = 'https://www.instagram.com/asmm.bucuresti?igsh=MWExZHc0Y3hrNWh1bg=='
 
-const dayFormat = new Intl.DateTimeFormat('ro-RO', { day: 'numeric', timeZone: 'Europe/Bucharest' })
-const monthFormat = new Intl.DateTimeFormat('ro-RO', { month: 'short', timeZone: 'Europe/Bucharest' })
 const rangeFormat = new Intl.DateTimeFormat('ro-RO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Bucharest' })
 
 function eventDates(event: UpcomingEvent) {
@@ -22,11 +21,59 @@ function eventDates(event: UpcomingEvent) {
   return end && end.getTime() !== start.getTime() ? rangeFormat.formatRange(start, end) : rangeFormat.format(start)
 }
 
+function projectKicker(project: ProjectCard) {
+  return project.kicker || (project.kind === 'congress' ? 'Congres ASMM' : project.kind === 'announcement' ? 'Anunț ASMM' : 'Proiect ASMM')
+}
+
+function Cover({ src, x, y }: { src?: string; x?: number; y?: number }) {
+  // Without a cover, show the association mark instead of an empty box.
+  return <div className={styles.cardImage} data-empty={src ? undefined : ''}>
+    {src
+      ? <Image src={src} alt="" fill sizes="(max-width: 899px) 82vw, 33vw" className={styles.cover} style={{ objectPosition: `${x ?? 50}% ${y ?? 50}%` }} />
+      : <Image src="/icons/asmm.png" alt="" width={160} height={42} className={styles.coverMark} />}
+  </div>
+}
+
+/** The whole card is one link (a stretched title link); an event's ticket action sits above it. */
+function HomeCardItem({ card, countdownId }: { card: HomeCard; countdownId?: string }) {
+  if (card.kind === 'project') {
+    const { project } = card
+    return <article className={styles.card}>
+      <Cover src={project.coverImage} x={project.coverPositionX} y={project.coverPositionY} />
+      <div className={styles.cardBody}>
+        <p className={styles.cardKicker}>{projectKicker(project)}</p>
+        <h3><Link href={project.href} className={styles.cardLink}>{project.title}</Link></h3>
+        <p className={styles.cardSummary}>{project.summary}</p>
+      </div>
+    </article>
+  }
+  const { event } = card
+  const live = event.status === 'active'
+  return <article className={styles.card} data-theme={event.theme}>
+    <Cover src={event.coverImage} x={event.coverPositionX} y={event.coverPositionY} />
+    <div className={styles.cardBody}>
+      <p className={styles.cardKicker}>{live ? 'În desfășurare' : event.projectTitle}</p>
+      <h3><Link href={event.href} className={styles.cardLink}>{event.title}</Link></h3>
+      <p className={styles.cardWhen}>{eventDates(event)}</p>
+      {event.note && <p className={styles.cardNote}>{event.note}</p>}
+      {event.id === countdownId && event.startDate && <div className={styles.cardTimer}>
+        <Countdown
+          target={event.startDate}
+          label={`Timp rămas până la ${event.title}`}
+          caption={<p className={styles.cardTimerLabel}>Începe în</p>}
+          done={<p className={styles.cardLive}>Se desfășoară acum</p>}
+        />
+      </div>}
+      {event.action && <Link href={event.action.href} className={styles.cardAction}>{event.action.label} <FaArrowRight aria-hidden="true" /></Link>}
+    </div>
+  </article>
+}
+
 export default function AssociationHome({ projects, partners = [], events = [] }: { projects: ProjectCard[]; partners?: Partner[]; events?: UpcomingEvent[] }) {
-  // Cel mai apropiat eveniment cu dată primește cardul cu numărătoare inversă;
-  // restul rămân în listă. O ediție anunțată fără dată nu are ce număra.
-  const featured = events[0]?.startDate ? events[0] : undefined
-  const listed = featured ? events.slice(1) : events
+  const { primary, secondary } = homeHeroActions(events)
+  const cards = homeCards(events, projects)
+  // Only the nearest dated edition that has not started counts down.
+  const countdownId = events.find(event => event.startDate && event.status === 'upcoming')?.id
   return (
     <div className={styles.home} id="continut" tabIndex={-1}>
       <section className={styles.hero} aria-labelledby="association-title">
@@ -35,7 +82,10 @@ export default function AssociationHome({ projects, partners = [], events = [] }
         <div className={styles.heroContent}>
           <p className={styles.heroEyebrow}>Asociația Studenților în Medicină Militară</p>
           <h1 id="association-title">Împreună, dincolo<br className={styles.desktopBreak} /> de amfiteatru.</h1>
-          <Link href="/proiecte" className={styles.button}>Descoperă proiectele <FaArrowRight aria-hidden="true" /></Link>
+          <div className={styles.heroActions}>
+            <Link href={primary.href} className={styles.button}>{primary.label} <FaArrowRight aria-hidden="true" /></Link>
+            <Link href={secondary.href} className={styles.heroSecondary}>{secondary.label}</Link>
+          </div>
         </div>
       </section>
       <div className={styles.energyBand} aria-label="Medicină, comunitate, experiențe, împreună">
@@ -48,48 +98,12 @@ export default function AssociationHome({ projects, partners = [], events = [] }
       </div>
       <section data-entrance id="evenimente" aria-labelledby="events-title" className={styles.events}>
         <div className={styles.sectionHeading}>
-          <div><p className={styles.eyebrow}>Urmează</p><h2 id="events-title">Evenimente viitoare</h2></div>
+          <div><p className={styles.eyebrow}>Ce urmează</p><h2 id="events-title">Evenimente și proiecte</h2></div>
           <Link href="/proiecte" className={styles.textLink}>Toate proiectele <FaArrowRight aria-hidden="true" /></Link>
         </div>
-        {featured?.startDate && <article className={styles.nextEvent} data-theme={featured.theme}>
-          <div className={styles.nextEventCopy}>
-            <p className={styles.nextEventKicker}>{featured.status === 'active' ? 'În desfășurare' : 'Următorul eveniment'}</p>
-            <h3>{featured.title}</h3>
-            <p className={styles.nextEventProject}>{featured.projectTitle}</p>
-            <p className={styles.nextEventWhen}>{eventDates(featured)}{featured.note && <span>{featured.note}</span>}</p>
-            <div className={styles.nextEventActions}>
-              {featured.action && <Link href={featured.action.href} className={`${styles.nextEventLink} ${styles.nextEventCta}`}>{featured.action.label} <FaArrowRight aria-hidden="true" /></Link>}
-              <Link href={featured.href} className={styles.nextEventLink}>Vezi detalii <FaArrowRight aria-hidden="true" /></Link>
-            </div>
-          </div>
-          <div className={styles.nextEventTimer}>
-            {featured.status === 'active' ? <p className={styles.nextEventLive}>Se desfășoară acum</p> : <Countdown
-              target={featured.startDate}
-              label={`Timp rămas până la ${featured.title}`}
-              caption={<p className={styles.nextEventTimerLabel}>Începe în</p>}
-              done={<p className={styles.nextEventLive}>Se desfășoară acum</p>}
-            />}
-          </div>
-        </article>}
-        {listed.length > 0 ? <ol className={styles.eventList}>
-          {listed.map(event => {
-            const start = event.startDate ? new Date(event.startDate) : null
-            return <li key={event.id}>
-              <Link href={event.href} className={styles.event}>
-                <div className={styles.eventDate} aria-hidden="true">
-                  {start ? <><span className={styles.eventDay}>{dayFormat.format(start)}</span><span className={styles.eventMonth}>{monthFormat.format(start).replace('.', '')}</span></> : <span className={styles.eventMonth}>în curând</span>}
-                </div>
-                <div className={styles.eventBody}>
-                  <p className={styles.projectKicker}>{event.status === 'active' ? 'În desfășurare' : event.projectTitle}</p>
-                  <h3>{event.title}</h3>
-                  <p className={styles.eventWhen}>{eventDates(event)}</p>
-                  <p className={styles.eventSummary}>{event.summary}</p>
-                </div>
-                <span className={styles.eventArrow} aria-hidden="true"><FaArrowRight /></span>
-              </Link>
-            </li>
-          })}
-        </ol> : !featured && <div className={styles.eventsEmpty}>
+        {cards.length > 0 ? <ul className={styles.rail} aria-labelledby="events-title">
+          {cards.map(card => <li key={card.id}><HomeCardItem card={card} countdownId={countdownId} /></li>)}
+        </ul> : <div className={styles.eventsEmpty}>
           <div>
             <h3>Pregătim următoarele evenimente.</h3>
             <p>Datele noilor workshopuri, conferințe și ale următoarei ediții MIMESISS apar aici imediat ce sunt anunțate. Până atunci, urmărește-ne pe Instagram.</p>
@@ -97,20 +111,6 @@ export default function AssociationHome({ projects, partners = [], events = [] }
           <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={styles.textLink}><FaInstagram aria-hidden="true" /> @asmm.bucuresti</a>
         </div>}
       </section>
-      {projects.length > 0 && <section className={styles.projects} aria-labelledby="projects-title">
-        <div className={styles.sectionHeading}>
-          <div><p className={styles.eyebrow}>Implicare, tot anul</p><h2 id="projects-title">Proiectele asociației</h2></div>
-          <Link href="/proiecte" className={styles.textLink}>Toate proiectele <FaArrowRight aria-hidden="true" /></Link>
-        </div>
-        <div className={styles.projectGrid}>
-          {projects.map(project => <Link key={project.slug} href={project.href} className={styles.project}>
-            {project.coverImage && <div className={styles.projectImage}><Image src={project.coverImage} alt="" style={{ objectPosition: `${project.coverPositionX ?? 50}% ${project.coverPositionY ?? 50}%` }} fill sizes="(max-width: 760px) 100vw, 33vw" className={styles.cover} /></div>}
-            <p className={styles.projectKicker}>{project.kicker || (project.kind === 'congress' ? 'Congres ASMM' : project.kind === 'announcement' ? 'Anunț ASMM' : 'Proiect ASMM')}</p>
-            <h3>{project.title}</h3><p>{project.summary}</p>
-            <span className={styles.textLink}>Află mai multe <FaArrowRight aria-hidden="true" /></span>
-          </Link>)}
-        </div>
-      </section>}
       <section data-entrance className={styles.about} aria-labelledby="about-title">
         <div className={styles.aboutIntro}>
           <div><p className={styles.eyebrow}>Despre noi</p><h2 id="about-title">Studenți care învață<br />unii de la alții.</h2></div>

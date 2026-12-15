@@ -6,11 +6,20 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FaArrowLeft, FaCreditCard } from 'react-icons/fa';
 import PageIntro from '@/components/ui/PageIntro';
+import Select from 'react-select';
+import { selectStyles, type SelectOption } from '@/components/admin/ManualAssignmentForm';
 
 export default function PaymentForm({users, tickets}: {users: User[], tickets: Ticket[]}) {
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [ticketCategory, setTicketCategory] = useState<'workshop' | 'ball'>('workshop');
+	const [selectedUser, setSelectedUser] = useState<SelectOption | null>(null);
+	// Searchable by name or email; a native select of emails is unusable on a
+	// phone with hundreds of accounts.
+	const userOptions: SelectOption[] = users.map(user => ({
+		value: user.clerkId,
+		label: `${`${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Fără nume'} (${user.email})`,
+	}));
 	const router = useRouter();
 
 	const handleSubmit = async (e: React.FormEvent) => {
@@ -25,6 +34,7 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 			const ticketId = formData.get('ticket')?.toString();
 			const amount = formData.get('amount')?.toString();
 			const categoryValue = formData.get('ticketCategory')?.toString();
+			const quantityValue = formData.get('quantity')?.toString();
 
 			if (!userId || !ticketId || !amount) {
 				setError('Toate câmpurile sunt obligatorii');
@@ -44,6 +54,8 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 				ticketType: selectedTicket?.type || 'unknown',
 				ticketCategory: resolvedCategory,
 				amount: Math.round(Number(amount) * 100), // Convert to cents
+				// Only ball tickets come in several units per payment.
+				quantity: resolvedCategory === 'ball' && quantityValue ? Number(quantityValue) : 1,
 				currency: 'RON',
 				stripeSessionId: `manual_${Date.now()}_${userId}`,
 				status: 'completed' as const,
@@ -118,12 +130,21 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 					<div className="grid grid-cols-1 gap-5 md:grid-cols-2">
 						<div>
 							<label htmlFor="user" className="mb-2 block text-sm font-semibold text-foreground">Participant</label>
-							<select id="user" name="user" className="mimesiss-input min-h-12" required disabled={isSubmitting}>
-								<option value="">Alege un participant</option>
-								{users.map(user => (
-									<option key={user.clerkId} value={user.clerkId}>{user.email}</option>
-								))}
-							</select>
+							<Select
+								inputId="user"
+								instanceId="manual-payment-user"
+								name="user"
+								value={selectedUser}
+								onChange={setSelectedUser}
+								options={userOptions}
+								placeholder="Caută după nume sau email..."
+								isClearable
+								isSearchable
+								required
+								isDisabled={isSubmitting}
+								noOptionsMessage={() => 'Nu a fost găsit niciun participant.'}
+								styles={selectStyles}
+							/>
 						</div>
 
 						<div>
@@ -177,8 +198,27 @@ export default function PaymentForm({users, tickets}: {users: User[], tickets: T
 								required
 								disabled={isSubmitting}
 							/>
-							<p className="mt-2 text-xs leading-5 text-muted-foreground">Introdu valoarea în lei; sistemul o salvează în formatul necesar plăților.</p>
+							<p className="mt-2 text-xs leading-5 text-muted-foreground">Introdu valoarea totală în lei. Pentru un bilet gratuit (invitați, voluntari) introdu 0.</p>
 						</div>
+
+						{ticketCategory === 'ball' && (
+							<div>
+								<label htmlFor="quantity" className="mb-2 block text-sm font-semibold text-foreground">Număr de bilete</label>
+								<input
+									type="number"
+									id="quantity"
+									name="quantity"
+									className="mimesiss-input min-h-12"
+									defaultValue={1}
+									step="1"
+									min="1"
+									max="50"
+									required
+									disabled={isSubmitting}
+								/>
+								<p className="mt-2 text-xs leading-5 text-muted-foreground">Se emite câte un bilet de bal pentru fiecare bucată.</p>
+							</div>
+						)}
 					</div>
 				) : (
 					<div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">

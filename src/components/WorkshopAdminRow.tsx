@@ -46,6 +46,7 @@ export default function WorkshopAdminRow({ workshop, registrations }: { workshop
 							<DeleteWorkshopButton
 								workshopId={workshop._id?.toString() || workshop.id || ''}
 								workshopTitle={workshop.title}
+								registrationCount={registrations.length}
 							/>
 						</div>
 					</div>

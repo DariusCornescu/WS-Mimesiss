@@ -12,15 +12,16 @@ import { describeBucharestTime } from '@/lib/bucharest-time';
 import { missingPurchaseDetails, purchaseProfile } from '@/lib/registration-profile';
 import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder';
 import { getPublicTickets } from '@/app/payment/actions';
+import { loginUrl } from '@/lib/return-to';
 
 export default async function PaymentPage() {
   const clerkUser = await currentUser();
 
   if (!clerkUser) {
-    redirect('/auth/login');
+    redirect(loginUrl('/payment'));
   }
 
-  const user: User = await syncUserWithDatabase(clerkUser);
+  const user: User = await syncUserWithDatabase(clerkUser, { returnTo: '/payment' });
   const appSettings = await getAppSettings();
   const paymentsEnabled = appSettings?.paymentsEnabled ?? true;
   const eventMode = appSettings?.eventMode || 'workshops';
@@ -49,25 +50,21 @@ export default async function PaymentPage() {
   return (
     <PaymentShell
       title="Finalizează participarea"
-      description="Alege biletul potrivit evenimentului și finalizează plata în câțiva pași simpli."
+      description="Alegi biletul, plătești, iar biletul apare imediat în cont."
     >
       {!paymentsEnabled ? (
-        <div role="status" className="rounded-lg border border-accent/30 bg-accent/10 p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
-            Plăți indisponibile
-          </p>
+        <div role="status" className="rounded-xl border border-border bg-card p-5">
+          <p className="text-sm font-medium text-muted-foreground">Plăți indisponibile</p>
           <h2 className="mt-2 text-xl font-semibold text-foreground">Vânzarea biletelor este momentan închisă</h2>
           <p className="mt-2 leading-relaxed text-muted-foreground">
             Revino mai târziu pentru a verifica disponibilitatea biletelor.
           </p>
         </div>
       ) : !purchaseProfile(user) ? (
-        <ProfilePurchaseReminder missing={missingPurchaseDetails(user)} />
+        <ProfilePurchaseReminder missing={missingPurchaseDetails(user)} returnTo="/payment" />
       ) : salesNotOpen && salesStart ? (
-        <div role="status" className="rounded-lg border border-accent/30 bg-accent/10 p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
-            Vânzarea nu a început
-          </p>
+        <div role="status" className="rounded-xl border border-border bg-card p-5">
+          <p className="text-sm font-medium text-muted-foreground">Vânzarea nu a început</p>
           <h2 className="mt-2 text-xl font-semibold text-foreground">
             Biletele se pun în vânzare pe {describeBucharestTime(salesStart)}
           </h2>

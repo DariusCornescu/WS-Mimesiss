@@ -1,40 +1,43 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FaCheckCircle, FaSpinner, FaTimesCircle } from 'react-icons/fa';
+import { FaCheck } from 'react-icons/fa';
+import { describeLastValidation } from '@/components/moderator/ticket-state';
 
 interface AttendanceToggleProps {
   registrationId: string;
   userId: string;
   initialStatus: boolean;
   confirmedAt?: string;
+  /** Only admins may undo a confirmed attendance; the API enforces it too. */
+  canRevoke?: boolean;
 }
 
-export default function AttendanceToggle({ 
+/** How long a success message stays next to the button. */
+const MESSAGE_MS = 4000;
+
+export default function AttendanceToggle({
   registrationId,
   userId,
   initialStatus,
-  confirmedAt
+  confirmedAt: initialConfirmedAt,
+  canRevoke = false
 }: AttendanceToggleProps) {
   const [confirmed, setConfirmed] = useState(initialStatus);
+  const [confirmedAt, setConfirmedAt] = useState(initialConfirmedAt ?? null);
   const [updating, setUpdating] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
-  // Auto-hide toast after 3 seconds
   useEffect(() => {
-    if (toast) {
-      const timer = setTimeout(() => setToast(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [toast]);
-
-  const showToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  };
+    if (message?.type !== 'success') return;
+    const timer = setTimeout(() => setMessage(null), MESSAGE_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   const toggleAttendance = async () => {
     setUpdating(true);
-    
+    setMessage(null);
+
     try {
       const response = await fetch(`/api/admin/attendance/${userId}`, {
         method: 'PATCH',
@@ -42,71 +45,65 @@ export default function AttendanceToggle({
         body: JSON.stringify({ registrationId, confirmed: !confirmed }),
       });
 
-      if (!response.ok) throw new Error('Failed to update attendance');
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Eroare la actualizarea prezenței');
 
-      const result = await response.json();
       setConfirmed(!confirmed);
-      showToast(result.message, 'success');
-      
+      setConfirmedAt(!confirmed ? new Date().toISOString() : null);
+      setMessage({ text: result.message || (!confirmed ? 'Prezența a fost confirmată' : 'Prezența a fost anulată'), type: 'success' });
     } catch (error) {
-      showToast('Eroare la actualizarea prezenței', 'error');
-	  console.error('Error updating attendance:', error);
+      setMessage({ text: error instanceof Error ? error.message : 'Eroare la actualizarea prezenței', type: 'error' });
+      console.error('Error updating attendance:', error);
     } finally {
       setUpdating(false);
     }
   };
 
-  return (
-    <>
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed top-4 right-4 z-50 px-4 py-2 rounded-md shadow-lg ${
-          toast.type === 'success' ? 'bg-primary text-primary-foreground' : 'bg-destructive text-destructive-foreground'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+  const when = confirmed ? describeLastValidation(confirmedAt) : null;
 
-      <div className="flex justify-between items-center">
-        <div className="flex items-center gap-2">
-          {confirmed ? (
-            <FaCheckCircle className="text-accent" />
-          ) : (
-            <FaTimesCircle className="text-muted-foreground" />
-          )}
-          <span className="font-medium text-foreground">
-            Prezență: {confirmed ? 'Confirmată' : 'Neconfirmată'}
+  return (
+    <div className="space-y-3" data-state={confirmed ? 'confirmed' : 'pending'}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <span className={`status-chip ${confirmed ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'}`}>
+            {confirmed && <FaCheck className="h-3 w-3" aria-hidden="true" />}
+            {confirmed ? 'Prezență confirmată' : 'Prezență neconfirmată'}
           </span>
+          {when && <p className="mt-1.5 text-sm text-muted-foreground">Confirmată {when}</p>}
         </div>
-        
-        <button
-          type='button'
-          onClick={toggleAttendance}
-          disabled={updating}
-          className={`px-4 py-2 rounded text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-            confirmed
-              ? 'bg-destructive hover:bg-destructive/90 text-destructive-foreground'
-              : 'bg-primary hover:bg-primary/90 text-primary-foreground'
+
+        {confirmed && !canRevoke ? (
+          <p className="text-sm text-muted-foreground sm:max-w-[16rem] sm:text-right">Doar un administrator poate anula prezența.</p>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleAttendance}
+            disabled={updating}
+            aria-busy={updating}
+            className={`${confirmed ? 'btn-danger' : 'btn-primary'} w-full sm:w-auto`}
+          >
+            {updating ? (
+              <>
+                <span className="h-4 w-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" aria-hidden="true" />
+                Se actualizează…
+              </>
+            ) : confirmed ? 'Anulează prezența' : 'Confirmă prezența'}
+          </button>
+        )}
+      </div>
+
+      {message && (
+        <p
+          role={message.type === 'error' ? 'alert' : 'status'}
+          className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+            message.type === 'success'
+              ? 'border-success/40 bg-success/10 text-success'
+              : 'border-destructive/40 bg-destructive/10 text-destructive'
           }`}
         >
-          {updating ? (
-            <div className="flex items-center gap-2">
-              <FaSpinner className="animate-spin" />
-              Se actualizează...
-            </div>
-          ) : confirmed ? (
-            'Anulează Prezența'
-          ) : (
-            'Confirmă Prezența'
-          )}
-        </button>
-      </div>
-      
-      {confirmed && confirmedAt && (
-        <div className="mt-3 text-sm text-muted-foreground bg-muted p-2 rounded">
-          Confirmată la: {new Date(confirmedAt).toLocaleString('ro-RO')}
-        </div>
+          {message.text}
+        </p>
       )}
-    </>
+    </div>
   );
 }

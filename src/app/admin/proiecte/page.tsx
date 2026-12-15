@@ -1,13 +1,14 @@
 import { currentUser } from '@clerk/nextjs/server'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { FaEye, FaEyeSlash, FaPen, FaPlus, FaTrash } from 'react-icons/fa'
+import { FaEye, FaEyeSlash, FaPen, FaPlus } from 'react-icons/fa'
 
 import PageIntro from '@/components/ui/PageIntro'
 import DuplicateProjectButton from '@/components/admin/DuplicateProjectButton'
+import DeleteProjectButton from '@/components/admin/DeleteProjectButton'
 import { LocalProjectDraftCleanup } from '@/components/admin/ProjectForm'
 import { syncUserWithDatabase } from '@/lib/auth'
-import { deleteProject, getAllProjects } from './actions'
+import { getAllProjects } from './actions'
 
 export default async function AdminProiectePage({ searchParams }: { searchParams: Promise<{ savedDraft?: string; savedToken?: string }> }) {
   const clerkUser = await currentUser()
@@ -35,7 +36,7 @@ export default async function AdminProiectePage({ searchParams }: { searchParams
         actions={(
           <Link
             href="/admin/proiecte/new"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-accent/50 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+            className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-accent/50 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
             <FaPlus aria-hidden="true" className="h-4 w-4" />
             Adaugă postare
@@ -149,17 +150,7 @@ export default async function AdminProiectePage({ searchParams }: { searchParams
                         Proiect protejat
                       </div>
                     ) : (
-                      <form action={deleteProject}>
-                        <input type="hidden" name="id" value={project._id} />
-                        <button
-                          type="submit"
-                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
-                          aria-label={`Șterge proiectul ${project.title}`}
-                        >
-                          <FaTrash aria-hidden="true" className="h-3.5 w-3.5" />
-                          Șterge
-                        </button>
-                      </form>
+                      <DeleteProjectButton id={project._id} title={project.title} isPublished={isPublished} />
                     )}
                   </div>
                   {!isCongress && <div className="mt-2"><DuplicateProjectButton id={project._id} title={project.title} /></div>}

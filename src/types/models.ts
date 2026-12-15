@@ -118,6 +118,7 @@ export interface Ticket {
   offerEndsAt?: string | null; // Limited offer ticket: when its sale window closes (payment page only)
   sold?: number; // Paid or held units (admin views only)
   soldOut?: boolean; // No units left to buy
+  owned?: boolean; // The current visitor already paid for this ticket type (payment page only)
   createdAt?: Date;
   updatedAt?: Date;
 }
