@@ -1,94 +1,107 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { FaCheckCircle, FaExclamationCircle, FaInfoCircle, FaTimes } from 'react-icons/fa'
+
+export type ToastType = 'success' | 'error' | 'info'
 
 interface ToastProps {
   message: string
-  type?: 'success' | 'error' | 'info'
+  type?: ToastType
+  /** Milliseconds before auto-dismiss; errors default to longer. */
   duration?: number
+  /** Timers stop while the viewport is hovered/focused or the tab is hidden. */
+  paused: boolean
+  /** Older toasts beyond the visible limit stay mounted but hidden and inert. */
+  limited: boolean
   onClose: () => void
 }
 
-export function Toast({ message, type = 'info', duration = 3000, onClose }: ToastProps) {
-  const [isVisible, setIsVisible] = useState(false)
-  const [isExiting, setIsExiting] = useState(false)
+const EXIT_MS = 200
+const SWIPE_DISMISS_PX = 56
+const DEFAULT_DURATION: Record<ToastType, number> = { success: 5000, info: 5000, error: 8000 }
+
+const TONES = {
+  success: { border: 'border-success/45', icon: 'text-success', Icon: FaCheckCircle },
+  error: { border: 'border-destructive/55', icon: 'text-destructive', Icon: FaExclamationCircle },
+  info: { border: 'border-border', icon: 'text-accent', Icon: FaInfoCircle },
+} as const
+
+export function Toast({ message, type = 'info', duration, paused, limited, onClose }: ToastProps) {
+  const [phase, setPhase] = useState<'starting' | 'open' | 'ending'>('starting')
+  const [swipe, setSwipe] = useState<{ x: number; y: number } | null>(null)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const remaining = useRef(duration ?? DEFAULT_DURATION[type])
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose }, [onClose])
 
   useEffect(() => {
-    // Trigger enter animation
-    requestAnimationFrame(() => {
-      setIsVisible(true)
-    })
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => setPhase('open')))
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
-    // Start exit animation before duration ends
-    const exitTimer = setTimeout(() => {
-      setIsExiting(true)
-      setIsVisible(false)
-    }, duration)
-
-    // Remove toast after exit animation
-    const removeTimer = setTimeout(() => {
-      onClose()
-    }, duration + 300)
-
+  // Count down only while the toast can actually be read.
+  useEffect(() => {
+    if (paused || phase === 'ending') return
+    const startedAt = Date.now()
+    const timer = setTimeout(() => setPhase('ending'), remaining.current)
     return () => {
-      clearTimeout(exitTimer)
-      clearTimeout(removeTimer)
+      clearTimeout(timer)
+      remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt))
     }
-  }, [duration, onClose])
+  }, [paused, phase])
 
-  const handleClose = () => {
-    setIsExiting(true)
-    setIsVisible(false)
-    setTimeout(onClose, 300)
+  useEffect(() => {
+    if (phase !== 'ending') return
+    const timer = setTimeout(() => closeRef.current(), EXIT_MS)
+    return () => clearTimeout(timer)
+  }, [phase])
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) return
+    start.current = { x: event.clientX, y: event.clientY }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!start.current) return
+    // Swipe down or right only, matching where the stack sits.
+    setSwipe({ x: Math.max(0, event.clientX - start.current.x), y: Math.max(0, event.clientY - start.current.y) })
+  }
+  const onPointerUp = () => {
+    if (swipe && (swipe.x > SWIPE_DISMISS_PX || swipe.y > SWIPE_DISMISS_PX)) setPhase('ending')
+    start.current = null
+    setSwipe(null)
   }
 
-  const styles = {
-    success: {
-      bg: 'bg-green-500/90 dark:bg-green-600/90',
-      icon: <FaCheckCircle className="h-5 w-5" />
-    },
-    error: {
-      bg: 'bg-red-500/90 dark:bg-red-600/90',
-      icon: <FaExclamationCircle className="h-5 w-5" />
-    },
-    info: {
-      bg: 'bg-blue-500/90 dark:bg-blue-600/90',
-      icon: <FaInfoCircle className="h-5 w-5" />
-    }
-  }[type]
+  const tone = TONES[type]
 
   return (
     <div
-      className={`
-        flex items-center gap-3 px-4 py-3 rounded-lg text-white shadow-lg backdrop-blur-sm
-        transition-all duration-300 ease-in-out min-w-[300px] max-w-md
-        ${styles.bg}
-        ${isVisible && !isExiting ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'}
-      `}
+      role={type === 'error' ? 'alert' : 'status'}
+      aria-atomic="true"
+      inert={limited}
+      data-type={type}
+      data-limited={limited ? '' : undefined}
+      data-swiping={swipe ? '' : undefined}
+      data-starting-style={phase === 'starting' ? '' : undefined}
+      data-ending-style={phase === 'ending' ? '' : undefined}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      style={swipe ? { transform: `translate(${swipe.x}px, ${swipe.y}px)` } : undefined}
+      className={`toast pointer-events-auto flex w-full touch-pan-x items-start gap-3 rounded-xl border bg-card px-4 py-3 text-card-foreground shadow-lg shadow-background/40 sm:w-[22rem] ${tone.border}`}
     >
-      <div className="flex-shrink-0">
-        {styles.icon}
-      </div>
-      <div className="flex-1 text-sm font-medium">
-        {message}
-      </div>
+      <tone.Icon aria-hidden="true" className={`mt-1 h-4 w-4 flex-shrink-0 ${tone.icon}`} />
+      <p className="flex-1 text-sm font-medium leading-6">{message}</p>
       <button
         type="button"
-        onClick={handleClose}
-        className="flex-shrink-0 hover:bg-white/20 rounded p-1 transition-colors"
-        aria-label="Close"
+        onClick={() => setPhase('ending')}
+        className="btn-icon -my-1.5 -mr-2 h-9 w-9 text-muted-foreground"
+        aria-label="Închide notificarea"
       >
-        <FaTimes className="h-4 w-4" />
+        <FaTimes aria-hidden="true" className="h-3.5 w-3.5" />
       </button>
     </div>
   )
-}
-
-interface ToastContainerProps {
-  children: React.ReactNode
-}
-
-export function ToastContainer({ children }: ToastContainerProps) {
-  return <div className="toast-container">{children}</div>
 }

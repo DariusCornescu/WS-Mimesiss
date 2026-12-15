@@ -3,8 +3,7 @@
 }
 
 .mobileNavigation {
-  position: sticky;
-  top: 5.375rem;
+  position: relative;
   z-index: 40;
   width: 100%;
   border-bottom: 1px solid hsl(var(--border) / .55);

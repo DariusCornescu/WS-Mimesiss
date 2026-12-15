@@ -55,7 +55,23 @@
     --path-cyan: 190 86% 56%; /* #2ECFEF */
     --path-ice: 195 60% 92%; /* #DEF1F7 */
     --path-teal: 192 90% 28%; /* #076E88 - cyan lizibil pe fundal deschis */
+    /* Status colours for ticket and scan states; AA on --card and --background. */
+    --success: 142 55% 58%; /* #5BCB80 */
+    --success-foreground: 340.000 6.977% 8.431%; /* #171415 */
+    --warning: 38 92% 62%; /* #F5B444 */
+    --warning-foreground: 340.000 6.977% 8.431%; /* #171415 */
     --radius: 0.5rem;
+    /* Shell metrics shared by every sticky offset. */
+    --header-h: 86px;
+    --tabbar-h: 0px;
+  }
+
+  @media (max-width: 1140px) {
+    :root { --tabbar-h: calc(64px + env(safe-area-inset-bottom)); }
+  }
+
+  @media (max-width: 600px) {
+    :root { --header-h: 64px; }
   }
 }
 
@@ -157,6 +173,44 @@
     @apply text-sm text-gray-300 mt-1;
   }
   
+  /* Shared controls. Every interactive control is at least 44px tall on
+     touch screens; inputs stay at 16px so iOS does not zoom on focus. */
+  .btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-5 text-base font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-55 motion-reduce:transition-none;
+  }
+
+  .btn-primary {
+    @apply btn border border-accent/50 bg-primary text-primary-foreground hover:bg-primary/85;
+  }
+
+  .btn-secondary {
+    @apply btn border border-border bg-muted text-foreground hover:border-accent/60 hover:text-accent;
+  }
+
+  .btn-ghost {
+    @apply btn text-foreground hover:bg-muted;
+  }
+
+  .btn-danger {
+    @apply btn border border-destructive/60 bg-transparent text-destructive hover:bg-destructive/10;
+  }
+
+  .btn-icon {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none;
+  }
+
+  .field {
+    @apply block min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/60;
+  }
+
+  .chip {
+    @apply inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-accent-foreground motion-reduce:transition-none;
+  }
+
+  .status-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold;
+  }
+
   /* Utility classes */
   .mimesiss-text-accent {
     @apply text-accent;
@@ -219,7 +273,7 @@ ol.regulament-list > li::before {
 }
 
 .mimesiss-input {
-  @apply block w-full px-3 py-2 border border-input bg-background rounded-md shadow-sm placeholder-muted-foreground text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary sm:text-sm;
+  @apply block min-h-12 w-full px-3 py-2 border border-input bg-background rounded-md shadow-sm placeholder-muted-foreground text-foreground text-base focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring sm:min-h-10 sm:text-sm;
 }
 
 .pill{
@@ -290,3 +344,37 @@ ol.regulament-list > li::before {
 }
 
 .public-site:has([data-project-story]) > header { position: relative; }
+
+/* Keep page content and the footer clear of the fixed bottom tab bar. */
+@media (max-width: 1140px) {
+  body:has([data-tabbar]) { padding-bottom: var(--tabbar-h); }
+}
+
+/* Sheet: transitions (not keyframes) so a close can reverse an opening
+   midway. Phones slide up; larger screens fade and scale slightly. */
+dialog.sheet[open] { display: block; }
+dialog.sheet {
+  transition: transform 220ms cubic-bezier(.2, .8, .2, 1), opacity 180ms ease;
+}
+dialog.sheet::backdrop { transition: opacity 180ms ease; }
+dialog.sheet[data-starting-style], dialog.sheet[data-ending-style] { transform: translateY(100%); opacity: 1; }
+dialog.sheet[data-starting-style]::backdrop, dialog.sheet[data-ending-style]::backdrop { opacity: 0; }
+@media (min-width: 640px) {
+  dialog.sheet[data-starting-style], dialog.sheet[data-ending-style] { transform: scale(.97); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet, dialog.sheet::backdrop { transition: opacity 120ms linear; }
+  dialog.sheet[data-starting-style], dialog.sheet[data-ending-style] { transform: none; opacity: 0; }
+}
+
+/* Toasts: same transition approach as the sheet. */
+.toast { transition: transform 200ms cubic-bezier(.2, .8, .2, 1), opacity 200ms ease; }
+.toast[data-swiping] { transition: none; }
+.toast[data-starting-style] { transform: translateY(12px); opacity: 0; }
+.toast[data-ending-style] { transform: translateX(16px); opacity: 0; }
+.toast[data-limited] { display: none; }
+@media (min-width: 640px) { .toast[data-starting-style] { transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .toast { transition: opacity 120ms linear; }
+  .toast[data-starting-style], .toast[data-ending-style] { transform: none; }
+}

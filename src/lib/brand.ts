@@ -12,6 +12,8 @@ export const BRAND = {
   background: '#171415',
   foreground: '#F2E5D5',
   destructive: '#F87171',
+  success: '#5BCB80',
+  warning: '#F5B444',
   mutedForeground: '#B9AAA8',
   neutralBorder: '#806B6E',
 } as const;

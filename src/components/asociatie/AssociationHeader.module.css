@@ -149,5 +149,5 @@
   .mobileAuth > a { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px; border-radius: 8px; font-size: 14px; font-weight: 600; }
   .mobileSignUp { background: hsl(var(--brand-ivory)); color: hsl(var(--brand-deep)); }
 }
-@media (max-width: 600px) { .headerInner { padding: 10px 16px; min-height: 80px; } .logo { flex-basis: min(190px, 52vw); } .accountLink { display: none; } }
+@media (max-width: 600px) { .headerInner { min-height: var(--header-h); padding: 8px 12px 8px 16px; } .logo { flex-basis: min(150px, 46vw); } .accountLink { display: none; } .menuButton { width: 44px; height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .mobileCongressToggle svg { transition: none; } }
