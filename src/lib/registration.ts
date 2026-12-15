@@ -33,7 +33,7 @@ interface WorkshopGate {
 
 /** PATH workshops are the ones carrying a slug; the rest belong to the congress. */
 function sameGroupFilter(workshop: Pick<WorkshopGate, 'pathSlug'>) {
-  return workshop.pathSlug ? { $type: 'string' } : { $not: { $type: 'string' } }
+  return workshop.pathSlug ? { $type: 'string' as const } : { $not: { $type: 'string' as const } }
 }
 
 /** Minutes of a "10:00–12:00" range; a bare start time counts as one minute. */

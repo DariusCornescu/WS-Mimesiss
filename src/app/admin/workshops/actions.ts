@@ -60,8 +60,9 @@ export async function createWorkshop(formData: FormData): Promise<WorkshopFormRe
     const workshop = await Workshop.create({
       title: parsed.data.title,
       description: parsed.data.description,
-      date: parseWorkshopDate(input.date ?? ''),
-      time: input.time || null,
+      // Mongoose 9 types reject null here, so unset fields are left out.
+      date: parseWorkshopDate(input.date ?? '') ?? undefined,
+      time: input.time || undefined,
       location: input.location,
       maxParticipants: parsed.data.maxParticipants,
       currentParticipants: 0,

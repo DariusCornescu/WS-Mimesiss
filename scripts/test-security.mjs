@@ -66,15 +66,27 @@ test('payment endpoint blocks anonymous callers, cross-origin requests and forge
   assert.equal((await POST(jsonRequest('{"ticketId":{"$ne":null},"quantity":-5}'))).status, 400)
   assert.equal(calls, 0)
 })
+class PermanentFulfillmentError extends Error {}
+const fulfillmentStub = { PermanentFulfillmentError, refundPayment: async () => {} }
+function loadWebhook(dependencies) {
+  return load('src/app/api/payments/webhook/route.ts', {
+    'next/server': response,
+    '@/lib/mongodb': { default: async () => {}, __esModule: true },
+    '@/models/PaymentAttempt': { PaymentAttempt: { updateMany: async () => ({}) } },
+    ...dependencies,
+  })
+}
+function signedWebhookRequest() {
+  return new Request('https://asmm.ro/api/payments/webhook', { method: 'POST', headers: { 'stripe-signature': 'fixture' }, body: '{}' })
+}
 test('webhook verifies real Stripe signatures and refuses altered or wrong-environment events', async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_localfixture'
   const stripe = new Stripe('sk_test_localfixture')
   const secret = 'whsec_localfixture'
   const calls = []
-  const { POST } = load('src/app/api/payments/webhook/route.ts', {
-    'next/server': response, '@/lib/mongodb': { default: async () => {} }, '@/models/PaymentAttempt': { PaymentAttempt: { updateMany: async () => {} } },
+  const { POST } = loadWebhook({
     '@/lib/stripe': { constructEvent: (body, sig) => stripe.webhooks.constructEvent(body, sig, secret) },
-    '@/lib/payment-fulfillment': { fulfillPayment: async intent => { calls.push(intent.id) } },
+    '@/lib/payment-fulfillment': { ...fulfillmentStub, fulfillPayment: async intent => { calls.push(intent.id) } },
   })
   function webhook(live = false, tamper = false) {
     const payload = JSON.stringify({ id: 'evt_fixture', type: 'payment_intent.succeeded', livemode: live, data: { object: { id: 'pi_fixture' } } })
@@ -99,13 +111,13 @@ test('only a full refund or a lost dispute voids the tickets', async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_fixture'
   let event
   const refunds = []
-  const { POST } = load('src/app/api/payments/webhook/route.ts', {
-    'next/server': response, '@/lib/mongodb': { default: async () => {} }, '@/models/PaymentAttempt': { PaymentAttempt: { updateMany: async () => {} } }, '@/lib/stripe': { constructEvent: () => event },
-    '@/lib/payment-fulfillment': { refundPayment: async id => { refunds.push(id) } },
+  const { POST } = loadWebhook({
+    '@/lib/stripe': { constructEvent: () => event },
+    '@/lib/payment-fulfillment': { ...fulfillmentStub, refundPayment: async id => { refunds.push(id) } },
   })
   const send = (type, object) => {
     event = { id: 'evt_' + type, livemode: false, type, data: { object } }
-    return POST(new Request('https://asmm.ro/api/payments/webhook', { method: 'POST', headers: { 'stripe-signature': 'fixture' }, body: '{}' }))
+    return POST(signedWebhookRequest())
   }
   assert.equal((await send('charge.refunded', { payment_intent: 'pi_partial', refunded: false, amount_refunded: 2000 })).status, 200)
   assert.equal((await send('charge.dispute.created', { payment_intent: 'pi_disputed', status: 'needs_response' })).status, 200)
@@ -117,11 +129,22 @@ test('only a full refund or a lost dispute voids the tickets', async () => {
 })
 test('failed fulfillment asks Stripe to retry instead of acknowledging success', async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_fixture'
-  const { POST } = load('src/app/api/payments/webhook/route.ts', {
-    'next/server': response, '@/lib/mongodb': { default: async () => {} }, '@/models/PaymentAttempt': { PaymentAttempt: { updateMany: async () => {} } }, '@/lib/stripe': { constructEvent: () => ({ livemode: false, type: 'payment_intent.succeeded', data: { object: {} } }) },
-    '@/lib/payment-fulfillment': { fulfillPayment: async () => { throw Error('DB offline') } },
+  const { POST } = loadWebhook({
+    '@/lib/stripe': { constructEvent: () => ({ livemode: false, type: 'payment_intent.succeeded', data: { object: {} } }) },
+    '@/lib/payment-fulfillment': { ...fulfillmentStub, fulfillPayment: async () => { throw Error('DB offline') } },
   })
-  assert.equal((await POST(new Request('https://asmm.ro/api/payments/webhook', { method: 'POST', headers: { 'stripe-signature': 'fixture' }, body: '{}' }))).status, 500)
+  assert.equal((await POST(signedWebhookRequest())).status, 500)
+})
+test('only payment intents without ticket metadata are acknowledged when fulfillment refuses them', async () => {
+  process.env.STRIPE_SECRET_KEY = 'sk_test_fixture'
+  let metadata = {}
+  const { POST } = loadWebhook({
+    '@/lib/stripe': { constructEvent: () => ({ livemode: false, type: 'payment_intent.succeeded', data: { object: { metadata } } }) },
+    '@/lib/payment-fulfillment': { ...fulfillmentStub, fulfillPayment: async () => { throw new PermanentFulfillmentError('Unsupported payment currency') } },
+  })
+  assert.equal((await POST(signedWebhookRequest())).status, 200)
+  metadata = { attemptId: 'attempt_fixture' }
+  assert.equal((await POST(signedWebhookRequest())).status, 500)
 })
 test('participant A cannot retrieve participant B profile', async () => {
   let dbCalls = 0
