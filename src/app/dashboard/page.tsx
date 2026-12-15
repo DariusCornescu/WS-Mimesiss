@@ -12,6 +12,7 @@ import { entriesForTickets } from '@/lib/ticket-entitlements'
 import { getMyRegistrations } from '@/app/congres/workshops/actions'
 import { attendanceStatus, EVENT_LABELS, holderName, orderPasses, personalPass, ticketPass, type WalletPass } from '@/lib/wallet'
 import Wallet from '@/components/wallet/Wallet'
+import { PATH_CHOICE_HREF, PATH_HREF } from '@/lib/path-project'
 
 const linkRow = 'flex min-h-12 items-center justify-between gap-3 px-4 text-base font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none'
 
@@ -23,6 +24,8 @@ export default async function DashboardPage() {
   const user = await syncUserWithDatabase(clerkUser)
   const appSettings = await getAppSettings()
   const isBallMode = appSettings?.eventMode === 'ball'
+  // PATH choices live in the account while choosing is open; otherwise the programme page.
+  const workshopsHref = appSettings?.globalRegistrationEnabled ? PATH_CHOICE_HREF : PATH_HREF
 
   await connectDB()
   // Cancelled tickets stay on the tickets page, not in the stack.
@@ -151,7 +154,7 @@ export default async function DashboardPage() {
               <p className="text-sm leading-6 text-muted-foreground">
                 {registrations.length > 0 ? 'Nu ai înscrieri viitoare.' : 'Nu te-ai înscris încă la niciun workshop.'}
               </p>
-              <Link href="/congres/workshops" className="btn-secondary mt-4 w-full sm:w-auto">
+              <Link href={workshopsHref} className="btn-secondary mt-4 w-full sm:w-auto">
                 Vezi workshopurile
               </Link>
             </div>
@@ -182,7 +185,7 @@ export default async function DashboardPage() {
               <FaChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
             </Link>
             {!isBallMode && (
-              <Link href="/congres/workshops" className={linkRow}>
+              <Link href={workshopsHref} className={linkRow}>
                 Workshopuri
                 <FaChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
               </Link>

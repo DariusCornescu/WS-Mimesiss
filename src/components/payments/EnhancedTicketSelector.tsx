@@ -9,8 +9,9 @@ import type { Ticket as TicketType } from '@/types/models';
 import EmbeddedCheckout from './EmbeddedCheckout';
 import CheckoutSteps from './CheckoutSteps';
 import { useStepFocus } from './useStepFocus';
+import { isAddOnProduct as isAddOn, isBundleProduct } from '@/lib/ticket-products';
+import { describeBucharestClock } from '@/lib/bucharest-time';
 
-const isAddOn = (ticket: TicketType) => (ticket.extraWorkshops ?? 0) > 0;
 const ticketKey = (ticket: TicketType) => ticket._id || ticket.id || ticket.type;
 
 const orderTickets = (allTickets: TicketType[]) => {
@@ -67,7 +68,7 @@ export default function EnhancedTicketSelector({ initialTickets }: EnhancedTicke
 	// A single option is chosen for the buyer; with several, nothing is assumed.
 	const chosen = purchasable.find(ticket => ticketKey(ticket) === chosenKey)
 		?? (chosenKey === null && purchasable.length === 1 ? purchasable[0] : null);
-	const offersAddOnFor = (ticket: TicketType) => Boolean(ticket.workshopAccess && addOnOffer && !ticket.soldOut && !ticket.owned);
+	const offersAddOnFor = (ticket: TicketType) => Boolean(ticket.workshopAccess && !isBundleProduct(ticket) && addOnOffer && !ticket.soldOut && !ticket.owned);
 	const addOnFor = (ticket: TicketType) => (offersAddOnFor(ticket) && addOnChosen[ticketKey(ticket)] ? addOnOffer : null);
 	const chosenAddOn = chosen ? addOnFor(chosen) : null;
 	const chosenTotal = chosen ? chosen.price + (chosenAddOn?.price ?? 0) : 0;
@@ -218,6 +219,11 @@ export default function EnhancedTicketSelector({ initialTickets }: EnhancedTicke
 									<div className="min-w-0 flex-1">
 										<div className="flex items-start justify-between gap-3">
 											<div className="min-w-0">
+												{ticket.offerEndsAt && (
+													<p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
+														Ofertă limitată · până la {describeBucharestClock(ticket.offerEndsAt)}
+													</p>
+												)}
 												{isAddOn(ticket) && (
 													<p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">Supliment</p>
 												)}

@@ -12,13 +12,14 @@ import Wallet from '@/components/wallet/Wallet';
 import { PassStatusChip } from '@/components/wallet/PassCard';
 import PageIntro from '@/components/ui/PageIntro';
 import { getAppSettings } from '@/lib/settings';
-import { getActiveEdition } from '@/lib/editions';
-import { workshopChoiceOpen } from '@/lib/workshop-choice';
 import ProfilePurchaseReminder from '@/components/ProfilePurchaseReminder';
 import { missingPurchaseDetails } from '@/lib/registration-profile';
 import { entriesForTickets } from '@/lib/ticket-entitlements';
 import { workshopsLabel } from '@/lib/ticket-entries';
 import { attendanceStatus, EVENT_LABELS, personalPass, holderName, orderPasses, passStatus, ticketNumberLabel, ticketPass, type WalletPass } from '@/lib/wallet';
+import { PATH_CHOICE_HREF } from '@/lib/path-project';
+import { isAddOnProduct } from '@/lib/ticket-products';
+import { getPathChoiceState, pathChoiceOpen } from '@/lib/path-choice';
 
 export default async function MyTicketsPage() {
   const clerkUser = await currentUser();
@@ -45,11 +46,16 @@ export default async function MyTicketsPage() {
   const ticketIds = [...new Set(workshopPayments.map((p) => p.ticketId).filter((id): id is string => !!id && isValidObjectId(id)))];
   const ticketProducts = await Ticket.find({ _id: { $in: ticketIds } }).lean();
   const ticketMap = new Map(ticketProducts.map((t) => [(t._id as { toString(): string }).toString(), t]));
-  const [appSettings, activeEdition] = await Promise.all([getAppSettings(), getActiveEdition()]);
+  const appSettings = await getAppSettings();
   const paidWorkshopCount = workshopPayments.filter((p) => p.status === 'completed').length;
-  const choiceOpen = paidWorkshopCount > 0 && workshopChoiceOpen(appSettings, Boolean(activeEdition));
+  const choiceOpen = paidWorkshopCount > 0 && pathChoiceOpen(appSettings);
+  // The participant's PATH choices, shown next to the ticket that covers them.
+  const choice = paidWorkshopCount > 0 ? await getPathChoiceState(user.clerkId) : null;
+  const chosenWorkshops = choice?.items.filter((item) => item.chosen) ?? [];
+  const choicesLeft = choice ? Math.max(0, choice.limit - choice.chosenCount) : 0;
+  const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   // Add-ons follow the tickets they extend (stable sort keeps the date order).
-  const isAddOnPayment = (payment: (typeof workshopPayments)[number]) => (ticketMap.get(payment.ticketId || '')?.extraWorkshops ?? 0) > 0 ? 1 : 0;
+  const isAddOnPayment = (payment: (typeof workshopPayments)[number]) => isAddOnProduct(ticketMap.get(payment.ticketId || '') ?? {}) ? 1 : 0;
   workshopPayments.sort((a, b) => isAddOnPayment(a) - isAddOnPayment(b));
 
   const ballCount = issuedTickets.filter((t) => t.category === 'ball').length;
@@ -181,11 +187,32 @@ export default async function MyTicketsPage() {
       {paidWorkshopCount > 0 && (
         <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm leading-relaxed text-muted-foreground" role="status">
           {choiceOpen ? (
-            <>Alegerea workshopurilor este deschisă. <Link href="/congres/workshops" className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4">Alege workshopurile</Link></>
+            choicesLeft > 0
+              ? <>Alegerea workshopurilor este deschisă. Mai poți alege {choicesLeft === 1 ? 'un workshop' : `${choicesLeft} workshopuri`}. <Link href={PATH_CHOICE_HREF} className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4">Alege workshopurile</Link></>
+              : <>Ți-ai ales toate workshopurile. <Link href={PATH_CHOICE_HREF} className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4">Vezi sau schimbă alegerea</Link></>
           ) : (
-            'Vei putea alege workshopurile în curând. Te anunțăm când se deschide alegerea.'
+            <>Vei putea alege workshopurile în curând. <Link href={PATH_CHOICE_HREF} className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4">Vezi programul și locurile</Link></>
           )}
         </p>
+      )}
+
+      {chosenWorkshops.length > 0 && (
+        <section aria-labelledby="chosen-heading" className="rounded-xl border border-border bg-card p-4 sm:p-5">
+          <h2 id="chosen-heading" className="text-base font-semibold text-foreground">Workshopurile mele</h2>
+          <ul className="mt-3 divide-y divide-border">
+            {chosenWorkshops.map((item) => (
+              <li key={item.slug} className="py-3 first:pt-0 last:pb-0">
+                <p className="font-medium leading-snug text-foreground">{item.title}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{item.doctors.join(' · ')}</p>
+                {(item.day || item.time || item.location) && (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {[item.day ? formatDay(item.day) : null, item.time, item.location].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {hasTickets && (
@@ -276,7 +303,7 @@ export default async function MyTicketsPage() {
                       </li>
                     ))}
                   </ul>
-                ) : payment.status === 'refunded' ? null : (ticketProduct?.extraWorkshops ?? 0) > 0 ? (
+                ) : payment.status === 'refunded' ? null : ticketProduct && isAddOnProduct(ticketProduct) ? (
                   <p className="mt-3 text-sm text-muted-foreground">
                     Supliment: {ticketProduct?.extraWorkshops === 1 ? 'un workshop' : `${ticketProduct?.extraWorkshops} workshopuri`} în plus față de cele incluse în bilet. Nu are cod QR separat.
                   </p>

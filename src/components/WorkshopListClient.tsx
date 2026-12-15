@@ -159,7 +159,7 @@ export default function WorkshopListClient({ initialWorkshops, isSignedIn, holds
 	}
 
 	const chosen = initialWorkshops.filter(workshop => workshop.wsType === 'workshop' && workshop.isRegistered).length;
-	const showChoice = holdsTicket && allowedWorkshops > 0 && workshopChoiceOpen(settings, true, now);
+	const showChoice = holdsTicket && allowedWorkshops > 0 && workshopChoiceOpen(settings, now);
 
 	function reset() {
 		setFilter('all');

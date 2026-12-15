@@ -40,6 +40,9 @@ export async function updateSettings(formData: FormData): Promise<SettingsAction
     ballMaxTicketsPerUser: parseInt(formData.get('ballMaxTicketsPerUser') as string) || 2,
     ballTicketAvailableFrom: parseDateTime('ballTicketAvailableFrom'),
     ballTicketAvailableTo: parseDateTime('ballTicketAvailableTo'),
+    offerTicketId: (formData.get('offerTicketId') as string) || null,
+    offerStartsAt: parseDateTime('offerStartsAt'),
+    offerEndsAt: parseDateTime('offerEndsAt'),
   }
 
   if (invalidDate) return { success: false, error: 'Una dintre date este invalidă.' }

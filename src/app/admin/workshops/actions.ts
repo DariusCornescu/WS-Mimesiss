@@ -5,10 +5,12 @@ import { Workshop, Registration, User } from '@/models'
 import connectDB from '@/lib/mongodb'
 import { requireRole, requireRoleAction } from '@/lib/auth'
 import type { User as UserType, Workshop as WorkshopType } from '@/types/models'
-import { registerUserForWorkshop } from '@/lib/registration'
+import { backfillRegistrationLog, logRegistrationChanges, registerUserForWorkshop } from '@/lib/registration'
 import { getActiveEdition } from '@/lib/editions'
 import { parseWith, workshopInput } from '@/lib/validation'
 import { escapeCsvCell } from '@/lib/csv'
+import { syncPathWorkshops } from '@/lib/path-choice'
+import { getUncachedAppSettings } from '@/lib/settings'
 
 // Public site address for report links; the same origin as the root layout's
 // metadataBase, never taken from the request's Host header.
@@ -141,7 +143,10 @@ export async function deleteWorkshop(workshopId: string): Promise<{ success: tru
       return { success: false, error: 'Workshopul nu a fost găsit. Reîncarcă pagina.' }
     }
 
-    // Registrations (and their attendance) go with the workshop.
+    // Registrations (and their attendance) go with the workshop. Keep a trace
+    // of who was registered first, while the title still exists.
+    const registered = await Registration.find({ workshopId }).select('userId').lean() as unknown as { userId: string }[]
+    await logRegistrationChanges(registered.map(({ userId }) => ({ userId, workshopId, action: 'workshop_deleted' as const, by: 'admin' as const })))
     await Registration.deleteMany({ workshopId })
     await Workshop.findByIdAndDelete(workshopId)
 
@@ -367,8 +372,10 @@ export async function removeUserFromWorkshop(
     }
 
     await Workshop.updateOne({ _id: workshopId }, { $inc: { currentParticipants: -1 } })
+    await logRegistrationChanges([{ userId, workshopId, action: 'removed', by: 'admin' }])
 
     revalidatePath('/admin/workshops')
+    revalidatePath('/admin/path')
     revalidatePath('/congres/workshops')
     
     return { success: true }
@@ -379,5 +386,54 @@ export async function removeUserFromWorkshop(
       success: false, 
       error: error instanceof Error ? error.message : 'Failed to remove user from workshop' 
     }
+  }
+}
+
+/**
+ * Publish the PATH programme for choosing: creates the Workshop document of
+ * every PATH entry that has none, with the default number of seats. Existing
+ * ones keep their seats, date, time and room.
+ */
+export async function syncPathWorkshopsAction() {
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
+
+  try {
+    const settings = await getUncachedAppSettings()
+    const { created, total } = await syncPathWorkshops(settings.defaultMaxParticipants)
+    revalidatePath('/admin/workshops')
+    revalidatePath('/dashboard/workshops')
+    return {
+      success: true,
+      message: created === 0
+        ? `Toate cele ${total} workshopuri PATH erau deja publicate. Ziua, ora și locul au fost actualizate din program.`
+        : `${created} workshopuri PATH adăugate, cu ${settings.defaultMaxParticipants} locuri fiecare. Ziua, ora și locul vin din program.`,
+    }
+  } catch (error) {
+    console.error('Error syncing PATH workshops:', error)
+    return { success: false, error: 'Nu am putut sincroniza workshopurile PATH.' }
+  }
+}
+
+/**
+ * Copy every registration that is missing from the history into it. Run once
+ * after the history is introduced; running it again adds nothing.
+ */
+export async function backfillRegistrationLogAction() {
+  const denied = await requireRoleAction('admin')
+  if (denied) return denied
+
+  try {
+    const added = await backfillRegistrationLog()
+    revalidatePath('/admin/path')
+    return {
+      success: true,
+      message: added === 0
+        ? 'Jurnalul este la zi: toate înscrierile sunt deja în el.'
+        : added + (added === 1 ? ' înscriere copiată' : ' înscrieri copiate') + ' în jurnal.',
+    }
+  } catch (error) {
+    console.error('Error backfilling the registration history:', error)
+    return { success: false, error: 'Nu am putut actualiza jurnalul.' }
   }
 }

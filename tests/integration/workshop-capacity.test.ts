@@ -6,7 +6,9 @@ const mocks = vi.hoisted(() => ({ findByIdAndUpdate: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/mongodb', () => ({ default: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ requireRole: vi.fn(), requireRoleAction: vi.fn(async () => null) }))
-vi.mock('@/lib/registration', () => ({ registerUserForWorkshop: vi.fn() }))
+vi.mock('@/lib/registration', () => ({ registerUserForWorkshop: vi.fn(), logRegistrationChanges: vi.fn(), backfillRegistrationLog: vi.fn() }))
+vi.mock('@/lib/settings', () => ({ getUncachedAppSettings: vi.fn() }))
+vi.mock('@/lib/path-choice', () => ({ syncPathWorkshops: vi.fn() }))
 vi.mock('@/lib/editions', () => ({ getActiveEdition: vi.fn() }))
 vi.mock('@/models', () => ({
   Workshop: { findById: async () => ({ currentParticipants: 18 }), findByIdAndUpdate: mocks.findByIdAndUpdate },
