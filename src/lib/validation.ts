@@ -51,7 +51,7 @@ export const manualPaymentInput = z.object({
   clerkId: z.string({ message: 'clerkId este obligatoriu' }).trim().min(1, 'clerkId este obligatoriu').max(128),
   ticketId: objectId,
   amount: z.number({ message: 'Suma trebuie să fie un număr întreg de bani' }).int('Suma trebuie să fie un număr întreg de bani').positive('Suma trebuie să fie pozitivă'),
-  currency: z.string().trim().min(3).max(8).default('RON'),
+  currency: z.enum(['RON', 'EUR'], { message: 'Monedă invalidă' }).optional().default('RON'),
   status: z.enum(['pending', 'completed']).default('completed'),
   stripeSessionId: z.string().trim().min(1).max(255).optional(),
   stripePaymentIntentId: z.string().trim().max(255).optional(),
@@ -98,7 +98,15 @@ export const workshopInput = z.object({
   description: z.string({ message: 'Descrierea este obligatorie' }).trim().min(1, 'Descrierea este obligatorie').max(5000, 'Descrierea este prea lungă'),
   maxParticipants: z.number({ message: 'Numărul maxim de participanți este invalid' }).int('Numărul maxim de participanți este invalid').min(1, 'Numărul maxim de participanți este invalid').max(1000, 'Maxim 1000 de participanți'),
   wsType: z.enum(['workshop', 'conferinta']).catch('workshop'),
-  url: z.string().trim().max(500, 'Linkul este prea lung').optional(),
+  url: z
+    .string()
+    .trim()
+    .max(500, 'Linkul este prea lung')
+    .refine(
+      u => !u || /^(https?:\/\/|\/(?!\/))/i.test(u),
+      'Linkul trebuie să înceapă cu https://, http:// sau /'
+    )
+    .optional(),
 })
 
 export const userRoleInput = z.object({

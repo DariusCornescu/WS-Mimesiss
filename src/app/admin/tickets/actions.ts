@@ -1,8 +1,11 @@
 'use server'
 
 import { revalidatePath } from "next/cache";
+import mongoose from "mongoose";
+import connectDB from "@/lib/mongodb";
 import { Ticket as TicketType } from "@/types/models";
-import { Ticket } from "@/models";
+import { Ticket, Payment, IssuedTicket } from "@/models";
+import { PaymentAttempt } from "@/models/PaymentAttempt";
 import { requireRole } from "@/lib/auth";
 import { parseWith, ticketCreateInput, ticketUpdateInput } from "@/lib/validation";
 import { ticketsTaken } from "@/lib/ticket-stock";
@@ -99,15 +102,37 @@ export async function updateTicket(ticketId: string, data: {
 
 export async function deleteTicket(ticketId: string): Promise<void> {
 	await requireRole('admin');
+	await connectDB();
 
-	const ticket = await Ticket.deleteOne({_id: ticketId});
-	if (!ticket) {
+	if (!mongoose.isValidObjectId(ticketId)) {
+		throw new Error('Identificator de bilet invalid');
+	}
+
+	const [hasPayments, hasAttempts, hasIssued] = await Promise.all([
+		Payment.exists({ ticketId }),
+		PaymentAttempt.exists({ $or: [{ ticketId }, { addOnTicketId: ticketId }] }),
+		IssuedTicket.exists({ ticketTypeId: ticketId }),
+	]);
+
+	if (hasPayments || hasAttempts || hasIssued) {
+		throw new Error('Acest bilet are plăți sau bilete emise asociate și nu poate fi șters. Dezactivați-l în schimb.');
+	}
+
+	const result = await Ticket.deleteOne({ _id: ticketId });
+	if (!result || result.deletedCount === 0) {
 		throw new Error('Ticket not found');
 	}
+
+	revalidatePath('/admin/tickets');
 }
 
 export async function getTicketById(ticketId: string): Promise<TicketType | null> {
 	await requireRole('admin');
+	await connectDB();
+
+	if (!mongoose.isValidObjectId(ticketId)) {
+		return null;
+	}
 
 	const ticket = await Ticket.findById(ticketId).lean();
 	if (!ticket) {

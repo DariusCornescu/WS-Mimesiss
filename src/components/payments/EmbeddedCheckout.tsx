@@ -7,6 +7,7 @@ import {
 	useStripe
 } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { FaSpinner } from 'react-icons/fa';
 import { BRAND } from '@/lib/brand';
@@ -26,6 +27,7 @@ interface EmbeddedCheckoutProps {
 function CheckoutForm({ buyerName, onSuccess, onError }: { buyerName?: string; onSuccess?: (paymentIntentId: string) => void; onError?: (error: string) => void }) {
 	const stripe = useStripe();
 	const elements = useElements();
+	const router = useRouter();
 	const [isLoading, setIsLoading] = useState(false);
 	const [message, setMessage] = useState('');
 
@@ -58,9 +60,9 @@ function CheckoutForm({ buyerName, onSuccess, onError }: { buyerName?: string; o
 				setMessage('A apărut o eroare neașteptată');
 				onError?.(error.message || 'A apărut o eroare neașteptată');
 			}
-		} else if (paymentIntent && paymentIntent.status === 'succeeded') {
-			// Payment succeeded, handle success locally
+		} else if (paymentIntent?.status === 'succeeded' || paymentIntent?.status === 'processing') {
 			onSuccess?.(paymentIntent.id);
+			router.push(`/payment/success?payment_intent=${encodeURIComponent(paymentIntent.id)}`);
 		}
 
 		setIsLoading(false);

@@ -105,13 +105,20 @@ export default function QRScanner() {
                 hasScanned.current = true
                 const qrData = barcodes[0].rawValue
                 if (qrData.includes('/ticket/')) {
-                  const ticketId = qrData.split('/ticket/')[1]?.split('?')[0] || qrData
-                  router.push(`/dashboard/moderator/tickets/${ticketId}`)
+                  const ticketId = qrData.split('/ticket/')[1]?.split(/[?#]/)[0]?.trim() || ''
+                  if (/^[a-fA-F0-9]{24}$/.test(ticketId)) {
+                    router.push(`/dashboard/moderator/tickets/${ticketId}`)
+                    return
+                  }
+                } else if (qrData.includes('/qr/')) {
+                  const userId = qrData.split('/qr/')[1]?.split(/[?#]/)[0]?.trim() || ''
+                  if (/^[A-Za-z0-9_-]{1,128}$/.test(userId)) {
+                    router.push(`/dashboard/moderator/attendance/${encodeURIComponent(userId)}`)
+                    return
+                  }
                 }
                 // unknown QR — reset scan after short delay
-                else {
-                  setTimeout(() => { hasScanned.current = false }, 2000)
-                }
+                setTimeout(() => { hasScanned.current = false }, 2000)
               }
             })
             .catch((err: unknown) => {
@@ -138,7 +145,10 @@ export default function QRScanner() {
 
   const handleLookup = async () => {
     const num = ticketNumber.trim()
-    if (!num || isNaN(Number(num))) return
+    if (!/^\d{1,9}$/.test(num) || Number(num) < 1) {
+      setLookupError('Număr de bilet invalid')
+      return
+    }
     setLookupLoading(true)
     setLookupError(null)
     setFound(null)
@@ -200,6 +210,7 @@ export default function QRScanner() {
             <input
               type="number"
               min="1"
+              aria-label="Numărul biletului"
               value={ticketNumber}
               onChange={(e) => { setTicketNumber(e.target.value); setFound(null); setLookupError(null) }}
               onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
@@ -208,6 +219,8 @@ export default function QRScanner() {
               autoFocus
             />
             <button
+              type="button"
+              aria-label="Caută biletul"
               onClick={handleLookup}
               disabled={lookupLoading || !ticketNumber.trim()}
               className="mimesiss-btn-primary text-sm px-4 disabled:opacity-50"

@@ -49,9 +49,13 @@ jobs:
           has() { case ",$labels," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
           hold=""
+          sensitive_pattern='^(src/proxy\.ts|src/lib/auth\.ts|src/lib/request-security\.ts|src/app/api/payments/webhook/|\.github/workflows/)'
           if [ "$DRAFT" = "true" ]; then hold="draft"
           elif has needs-review; then hold="needs-review label"
           elif has agent-hold; then hold="agent-hold label"
+          elif has sensitive-paths; then hold="sensitive-paths label (human review required)"
+          elif gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' | grep -Eq "$sensitive_pattern"; then
+            hold="touches sensitive paths (human review required)"
           elif ! has automerge; then
             case "$HEAD_REF" in review/*|hold/*) hold="review-first branch" ;; esac
             [ "$AUTHOR" = "dependabot[bot]" ] && hold="Dependabot PR (add automerge to release)"

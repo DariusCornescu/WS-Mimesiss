@@ -62,8 +62,8 @@ export async function createWorkshop(formData: FormData) {
     const workshop = await Workshop.create({
       title: parsed.data.title,
       description: parsed.data.description,
-      date: parsedDate,
-      time: time || null,
+      date: parsedDate ?? undefined,
+      time: time || undefined,
       location: location || '',
       maxParticipants: parsed.data.maxParticipants,
       currentParticipants: 0,

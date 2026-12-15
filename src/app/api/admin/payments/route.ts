@@ -17,8 +17,6 @@ export async function POST(request: NextRequest) {
 		// Whitelist-pick: only the parsed fields reach the model.
 		const newPayment = await createTicketPayment(parsed.data);
 
-		console.log('Payment created successfully:', newPayment);
-
 		return NextResponse.json(newPayment, { status: 201 });
 	} catch (error) {
 		const authResponse = toAuthResponse(error);
@@ -26,14 +24,7 @@ export async function POST(request: NextRequest) {
 			return authResponse;
 		}
 
-		console.error('Error creating payment:', error);
-		console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
-		return NextResponse.json(
-			{ 
-				error: 'Failed to create payment',
-				details: error instanceof Error ? error.message : 'Unknown error'
-			},
-			{ status: 500 }
-		);
+		console.error('Error creating payment:', error instanceof Error ? error.message : 'Unknown error');
+		return NextResponse.json({ error: 'Nu am putut salva plata.' }, { status: 500 });
 	}
 }

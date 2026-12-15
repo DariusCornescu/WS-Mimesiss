@@ -9,6 +9,9 @@ export async function GET(
 	{ params }: { params: Promise<{ userId: string }> }
 ) {
 	const { userId } = await params;
+	if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId)) {
+		redirect('/dashboard');
+	}
 	const currentUserData = await currentUser();
 
 	// If no current user, redirect to profile
@@ -28,7 +31,7 @@ export async function GET(
 
 	if (isModerator) {
 		// Moderator: redirect to moderator attendance page
-		redirect(`/dashboard/moderator/attendance/${userId}`);
+		redirect(`/dashboard/moderator/attendance/${encodeURIComponent(userId)}`);
 	}
 
 	// Check if current user is admin
@@ -36,7 +39,7 @@ export async function GET(
 
 	if (isAdmin) {
 		// Admin: redirect to attendance confirmation page
-		redirect(`/admin/attendance/${userId}`);
+		redirect(`/admin/attendance/${encodeURIComponent(userId)}`);
 	} else {
 		// Regular user: redirect to their profile
 		redirect('/congres/program');

@@ -11,6 +11,6 @@ export function load(path, dependencies = {}) {
   runInNewContext(source, { module: loadedModule, exports: loadedModule.exports, require: name => {
     if (!(name in dependencies)) throw new Error('Unexpected dependency: ' + name)
     return dependencies[name]
-  }, URL, Buffer, Date, Response, Request, Uint8Array, process, setTimeout, console: { error() {} } })
+  }, URL, Buffer, Date, Response, Request, Uint8Array, process, setTimeout, console: { error() {}, warn() {} } })
   return loadedModule.exports
 }

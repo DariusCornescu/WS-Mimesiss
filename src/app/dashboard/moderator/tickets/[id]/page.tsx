@@ -112,16 +112,33 @@ export default async function ModeratorTicketDetailPage({
         <hr className="border-border" />
 
         {/* Date */}
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <FaCalendar className="h-3.5 w-3.5 shrink-0" />
-          <span>
-            Emis la{' '}
-            {new Date(ticket.createdAt).toLocaleDateString('ro-RO', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}
-          </span>
+        <div className="space-y-1.5 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <FaCalendar className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Emis la{' '}
+              {new Date(ticket.createdAt).toLocaleDateString('ro-RO', {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              })}
+            </span>
+          </div>
+          {ticket.usedAt && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <FaCalendar className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Ultima validare:{' '}
+                {new Date(ticket.usedAt).toLocaleString('ro-RO', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

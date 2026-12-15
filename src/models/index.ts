@@ -318,6 +318,8 @@ export interface IIssuedTicket extends Document {
   status: 'active' | 'used' | 'cancelled'
   /** Entries confirmed at the door. Tickets issued before this field have none. */
   entriesUsed?: number
+  usedAt?: Date
+  usedBy?: string
   pricePerTicket: number      // amount paid per ticket in smallest currency unit
   currency: string
   createdAt: Date
@@ -333,10 +335,13 @@ const IssuedTicketSchema = new Schema<IIssuedTicket>({
   category: { type: String, enum: ['workshop', 'ball'], required: true },
   status: { type: String, enum: ['active', 'used', 'cancelled'], default: 'active' },
   entriesUsed: { type: Number, min: 0, default: 0 },
+  usedAt: { type: Date },
+  usedBy: { type: String },
   pricePerTicket: { type: Number, required: true },
   currency: { type: String, required: true, default: 'RON' },
 }, { timestamps: true })
 IssuedTicketSchema.index({ clerkId: 1, category: 1 })
+IssuedTicketSchema.index({ clerkId: 1, ticketNumber: 1 })
 
 if (mongoose.models.IssuedTicket) delete mongoose.models.IssuedTicket
 export const IssuedTicket = mongoose.model<IIssuedTicket>('IssuedTicket', IssuedTicketSchema)

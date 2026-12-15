@@ -15,8 +15,8 @@ import { getRegistrations } from '@/app/admin/workshops/actions'
 import { pathWorkshops } from '@/lib/path-project'
 
 /** PATH workshops carry a slug; everything else belongs to the congress editions. */
-const PATH_FILTER = { pathSlug: { $type: 'string' } }
-const CONGRESS_FILTER = { pathSlug: { $not: { $type: 'string' } } }
+const PATH_FILTER = { pathSlug: { $type: 'string' as const } }
+const CONGRESS_FILTER = { pathSlug: { $not: { $type: 'string' as const } } }
 
 const tabClass = (current: boolean) => `inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${current ? 'border-secondary bg-secondary text-secondary-foreground' : 'border-border bg-background text-foreground hover:bg-muted'}`
 

@@ -59,7 +59,8 @@ The Stripe CLI will show you all webhook events in real-time:
 # 3. Get your API keys from the Developers section
 # 4. Create a webhook endpoint pointing to your-domain.com/api/payments/webhook
 # 5. Select these events for your webhook:
-#    - checkout.session.completed
-#    - checkout.session.expired  
-#    - payment_intent.payment_failed
+#    - payment_intent.succeeded
+#    - payment_intent.canceled
+#    - charge.refunded
+#    - charge.dispute.created
 # 6. Copy the webhook signing secret

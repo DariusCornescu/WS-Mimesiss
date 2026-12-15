@@ -21,8 +21,11 @@ export async function ticketsTaken(ticketIds: string[], session?: ClientSession)
     { $group: { _id: '$addOnTicketId', units: { $sum: 1 } } },
   ])
   if (session) { paid.session(session); held.session(session); heldAddOns.session(session) }
-  // Sequential: one session cannot run two operations at once.
-  for (const row of [...await paid, ...await held, ...await heldAddOns]) taken.set(row._id, (taken.get(row._id) ?? 0) + row.units)
+  // Sequential when bound to a transaction session; parallel otherwise.
+  const rows = session
+    ? [...await paid, ...await held, ...await heldAddOns]
+    : (await Promise.all([paid, held, heldAddOns])).flat()
+  for (const row of rows) taken.set(row._id, (taken.get(row._id) ?? 0) + row.units)
   return taken
 }
 
