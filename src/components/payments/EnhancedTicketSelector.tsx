@@ -8,8 +8,9 @@ import { getPublicTickets } from '@/app/payment/actions';
 import type { Ticket as TicketType } from '@/types/models';
 import EmbeddedCheckout from './EmbeddedCheckout';
 import { useStepFocus } from './useStepFocus';
+import { isAddOnProduct as isAddOn, isBundleProduct } from '@/lib/ticket-products';
+import { describeBucharestClock } from '@/lib/bucharest-time';
 
-const isAddOn = (ticket: TicketType) => (ticket.extraWorkshops ?? 0) > 0;
 const ticketKey = (ticket: TicketType) => ticket._id || ticket.id || ticket.type;
 
 const orderTickets = (allTickets: TicketType[]) => {
@@ -61,7 +62,7 @@ export default function EnhancedTicketSelector({ initialTickets }: EnhancedTicke
 
 	const handleSelectTicket = (ticket: TicketType) => {
 		setSelectedTicket(ticket);
-		setSelectedAddOn(addOnChosen[ticketKey(ticket)] && ticket.workshopAccess && addOnOffer ? addOnOffer : null);
+		setSelectedAddOn(addOnChosen[ticketKey(ticket)] && ticket.workshopAccess && !isBundleProduct(ticket) && addOnOffer ? addOnOffer : null);
 		setShowCheckout(true);
 	}
 
@@ -172,7 +173,7 @@ export default function EnhancedTicketSelector({ initialTickets }: EnhancedTicke
 					const purchased = Boolean(ticket.owned);
 					const addOn = isAddOn(ticket);
 					const unavailable = ticket.soldOut || ticket.requiresBaseTicket;
-					const offersAddOn = Boolean(ticket.workshopAccess && addOnOffer && !ticket.soldOut && !purchased);
+					const offersAddOn = Boolean(ticket.workshopAccess && !isBundleProduct(ticket) && addOnOffer && !ticket.soldOut && !purchased);
 					const chosen = Boolean(addOnChosen[key]);
 					const total = ticket.price + (offersAddOn && chosen && addOnOffer ? addOnOffer.price : 0);
 					const redundant = !purchased && ticket.workshopAccess && ownsWorkshopTicket;
@@ -192,6 +193,11 @@ export default function EnhancedTicketSelector({ initialTickets }: EnhancedTicke
 							)}
 
 							<div className="mb-4">
+								{ticket.offerEndsAt && (
+									<p className="mb-2 inline-flex rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.15em] text-accent">
+										Ofertă limitată · până la {describeBucharestClock(ticket.offerEndsAt)}
+									</p>
+								)}
 								{addOn && (
 									<p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-accent">
 										Supliment

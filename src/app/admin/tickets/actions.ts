@@ -55,8 +55,8 @@ export async function createTicket(data: {
 		enabled: parsed.data.enabled ?? true,
 		category: parsed.data.category ?? 'workshop',
 		maxQuantity: parsed.data.maxQuantity ?? null,
-		// An add-on extends a workshop ticket; it never opens registration alone.
-		workshopAccess: extraWorkshops > 0 ? false : parsed.data.workshopAccess ?? false,
+		// Extra places with workshop access make a bundle; without it, an add-on.
+		workshopAccess: parsed.data.workshopAccess ?? false,
 		extraWorkshops,
 	});
 	try {
@@ -104,7 +104,7 @@ export async function updateTicket(ticketId: string, data: {
 		// a sale would silently change what every buyer already paid for.
 		const nextCategory = parsed.data.category ?? ticket.category ?? 'workshop';
 		const nextExtra = nextCategory === 'ball' ? 0 : parsed.data.extraWorkshops ?? ticket.extraWorkshops ?? 0;
-		const nextAccess = nextExtra > 0 ? false : parsed.data.workshopAccess ?? ticket.workshopAccess ?? false;
+		const nextAccess = parsed.data.workshopAccess ?? ticket.workshopAccess ?? false;
 		const changesEntitlements =
 			nextCategory !== (ticket.category ?? 'workshop') ||
 			nextExtra !== (ticket.extraWorkshops ?? 0) ||
@@ -131,8 +131,6 @@ export async function updateTicket(ticketId: string, data: {
 		if (parsed.data.workshopAccess !== undefined) ticket.workshopAccess = parsed.data.workshopAccess;
 		if (parsed.data.extraWorkshops !== undefined) ticket.extraWorkshops = parsed.data.extraWorkshops;
 		if (ticket.category === 'ball') ticket.extraWorkshops = 0;
-		// An add-on extends a workshop ticket; it never opens registration alone.
-		if ((ticket.extraWorkshops ?? 0) > 0) ticket.workshopAccess = false;
 		await ticket.save();
 	} catch (error) {
 		console.error('Error updating ticket:', error);

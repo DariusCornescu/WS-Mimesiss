@@ -36,6 +36,7 @@ before(async () => {
     '@/lib/registration-profile': load('src/lib/registration-profile.ts'), '@/lib/payment-policy': policy, '@/lib/request-security': security,
     '@/lib/ticket-stock': load('src/lib/ticket-stock.ts', { '@/models': models, '@/models/PaymentAttempt': attempts }),
     '@/lib/registration': load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models }),
+    '@/lib/ticket-products': load('src/lib/ticket-products.ts'),
   })
   const registrationModule = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
   fulfillment = load('src/lib/payment-fulfillment.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models, '@/models/PaymentAttempt': attempts, '@/lib/registration': registrationModule })
@@ -528,6 +529,63 @@ test('workshops from an earlier edition do not count toward the current limit', 
   assert.equal((await register(now3)).code, 'user_limit')
 })
 
+async function offerSetup() {
+  const { base, addOn } = await bundle()
+  const happy = await product({ category: 'workshop', type: 'path-happy-hour', price: 50, workshopAccess: true, extraWorkshops: 1 })
+  const now = Date.now()
+  const window = (start, end) => ({ offerTicketId: String(happy._id), offerStartsAt: new Date(now + start).toISOString(), offerEndsAt: new Date(now + end).toISOString() })
+  return { base, addOn, happy, window }
+}
+test('a limited offer sells only its ticket inside the window and never outside it', async () => {
+  const { base, addOn, happy, window } = await offerSetup()
+  settings = { ...settings, ...window(-60000, 60000) }
+  await assert.rejects(purchase.reservePayment('buyer', String(base._id), 1), e => e.code === 'offer_window')
+  await assert.rejects(purchase.reservePayment('buyer', String(base._id), 1, String(addOn._id)), e => e.code === 'offer_window')
+  assert.equal((await purchase.reservePayment('buyer', String(happy._id), 1)).amount, 5000)
+  await attempts.PaymentAttempt.deleteMany({})
+  // Before and after the window the offer ticket is off sale and the usual tickets are back.
+  for (const outside of [window(60000, 120000), window(-120000, -60000)]) {
+    settings = { paymentsEnabled: true, eventMode: 'workshops', ...outside }
+    await assert.rejects(purchase.reservePayment('buyer', String(happy._id), 1), e => e.code === 'offer_window')
+    assert.equal((await purchase.reservePayment('buyer', String(base._id), 1, String(addOn._id))).amount, 7000)
+    await attempts.PaymentAttempt.deleteMany({})
+  }
+})
+test('the offer ticket is one ticket with three workshops and three entries, and takes no add-on', async () => {
+  const { base, addOn, happy, window } = await offerSetup()
+  settings = { ...settings, ...window(-60000, 60000) }
+  await assert.rejects(purchase.reservePayment('buyer', String(happy._id), 1, String(addOn._id)), e => e.code === 'extra_place_owned')
+  const attempt = await purchase.reservePayment('buyer', String(happy._id), 1)
+  const intent = await purchase.intentForAttempt(attempt)
+  intent.status = 'succeeded'; intent.amount_received = intent.amount
+  await fulfillment.fulfillPayment(intent)
+  const issued = await models.IssuedTicket.find().lean()
+  assert.equal(issued.length, 1)
+  assert.equal(issued[0].pricePerTicket, 5000)
+  // After the window neither a second workshop ticket nor the add-on is sold to this buyer.
+  settings = { paymentsEnabled: true, eventMode: 'workshops', ...window(-120000, -60000) }
+  await assert.rejects(purchase.reservePayment('buyer', String(base._id), 1), e => e.code === 'workshop_ticket_owned')
+  await assert.rejects(purchase.reservePayment('buyer', String(addOn._id), 1), e => e.code === 'extra_place_owned')
+  assert.equal(await attempts.PaymentAttempt.countDocuments({ status: 'pending' }), 0)
+  // Three workshops to choose and three entries at the door.
+  const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
+  const workshops = await models.Workshop.create(Array.from({ length: 4 }, (_, i) => ({ title: 'Atelier ' + i, description: 'Test', wsType: 'workshop', maxParticipants: 20 })))
+  const results = []
+  for (const w of workshops) results.push(await registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(w._id), requireTicket: true }))
+  assert.deepEqual(results.map(r => r.ok), [true, true, true, false])
+  const { PATCH } = statusRoute('moderator')
+  const scans = []
+  for (let i = 0; i < 4; i++) scans.push((await scan(PATCH, issued[0])).status)
+  assert.deepEqual(scans, [200, 200, 200, 409])
+})
+test('someone who already holds a workshop ticket cannot buy the offer as a second one', async () => {
+  const { base, happy, window } = await offerSetup()
+  await payFor(base)
+  settings = { ...settings, ...window(-60000, 60000) }
+  await assert.rejects(purchase.reservePayment('buyer', String(happy._id), 1), e => e.code === 'workshop_ticket_owned')
+  assert.equal(await attempts.PaymentAttempt.countDocuments(), 0)
+})
+
 async function bundle() {
   settings = { paymentsEnabled: true, eventMode: 'workshops' }
   const base = await product({ category: 'workshop', type: 'path', price: 50, workshopAccess: true })
@@ -757,4 +815,189 @@ test('a Stripe payment cannot be deleted from the admin', async () => {
   const result = await deletePayment(String(payment._id))
   assert.equal(result.status, 409)
   assert.match(result.body.error, /Stripe/)
+})
+
+/** `ticket` overrides the PATH ticket the buyer holds, e.g. one that includes a third workshop. */
+async function pathSetupFor(ticket = {}) {
+  const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
+  await payFor(await product({ category: 'workshop', type: 'path', workshopAccess: true, ...ticket }))
+  const pathWorkshop = (slug, extra = {}) => models.Workshop.create({ title: 'PATH ' + slug, description: 'Test', wsType: 'workshop', maxParticipants: 5, pathSlug: slug, ...extra })
+  const choose = (w, extra = {}) => registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(w._id), requireTicket: true, pathOnly: true, ...extra })
+  return { registration, pathWorkshop, choose }
+}
+const pathSetup = () => pathSetupFor()
+test('PATH choices and congress registrations use separate limits', async () => {
+  const { registration, pathWorkshop, choose } = await pathSetup()
+  const congress = await models.Workshop.create(Array.from({ length: 2 }, (_, i) => ({ title: 'Congres ' + i, description: 'Test', wsType: 'workshop', maxParticipants: 5 })))
+  for (const w of congress) assert((await registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(w._id) })).ok)
+  const [a, b, c] = await Promise.all(['a', 'b', 'c'].map(slug => pathWorkshop(slug)))
+  assert((await choose(a)).ok)
+  assert((await choose(b)).ok)
+  assert.equal((await choose(c)).code, 'user_limit')
+  assert.equal((await models.Workshop.findById(c._id)).currentParticipants, 0)
+  // And the other way round: two PATH choices leave the congress limit alone.
+  const third = await models.Workshop.create({ title: 'Congres 2', description: 'Test', wsType: 'workshop', maxParticipants: 5 })
+  assert.equal((await registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(third._id) })).code, 'user_limit')
+})
+test('the PATH flow refuses a workshop that is not a PATH one', async () => {
+  const { choose } = await pathSetup()
+  const congress = await models.Workshop.create({ title: 'Congres', description: 'Test', wsType: 'workshop', maxParticipants: 5 })
+  assert.equal((await choose(congress)).code, 'not_found')
+  assert.equal(await models.Registration.countDocuments(), 0)
+})
+test('two PATH workshops in the same time slot cannot both be chosen', async () => {
+  const { pathWorkshop, choose } = await pathSetup()
+  const day = new Date('2026-12-04T00:00:00Z')
+  const first = await pathWorkshop('a', { date: day, time: '10:00' })
+  const sameSlot = await pathWorkshop('b', { date: day, time: '10:00' })
+  const later = await pathWorkshop('c', { date: day, time: '13:00' })
+  assert((await choose(first)).ok)
+  assert.equal((await choose(sameSlot)).code, 'time_clash')
+  assert.equal((await models.Workshop.findById(sameSlot._id)).currentParticipants, 0)
+  assert((await choose(later)).ok)
+  assert.equal(await models.Registration.countDocuments({ userId: 'buyer' }), 2)
+})
+test('PATH workshops with overlapping hours clash; back-to-back ones do not', async () => {
+  const { registration, pathWorkshop, choose } = await pathSetup()
+  const slot = (date, time) => ({ date: new Date(date + 'T00:00:00Z'), time })
+  const clash = (a, b) => registration.sameTimeSlot(a, b) && registration.sameTimeSlot(b, a)
+  assert.equal(clash(slot('2026-12-04', '10:00–14:00'), slot('2026-12-04', '12:00–14:00')), true)
+  assert.equal(clash(slot('2026-12-04', '09:30–12:00'), slot('2026-12-04', '10:00–14:00')), true)
+  assert.equal(clash(slot('2026-12-04', '10:00–12:00'), slot('2026-12-04', '12:00–14:00')), false)
+  assert.equal(clash(slot('2026-12-04', '10:00–14:00'), slot('2026-12-05', '10:00–14:00')), false)
+  assert.equal(clash(slot('2026-12-04', '10:00–14:00'), slot('2026-12-04', '13:00')), true)
+  assert.equal(clash(slot('2026-12-04', '10:00–14:00'), slot('2026-12-04', '')), false)
+
+  const day = new Date('2026-12-04T00:00:00Z')
+  const long = await pathWorkshop('a', { date: day, time: '10:00–14:00' })
+  const inside = await pathWorkshop('b', { date: day, time: '12:00–14:00' })
+  const after = await pathWorkshop('c', { date: day, time: '14:00–16:00' })
+  assert((await choose(long)).ok)
+  assert.equal((await choose(inside)).code, 'time_clash')
+  assert.equal((await models.Workshop.findById(inside._id)).currentParticipants, 0)
+  assert((await choose(after)).ok)
+})
+test('giving up a PATH choice frees the seat and the place', async () => {
+  const { registration, pathWorkshop, choose } = await pathSetup()
+  const [a, b, c] = await Promise.all(['a', 'b', 'c'].map(slug => pathWorkshop(slug)))
+  assert((await choose(a)).ok)
+  assert((await choose(b)).ok)
+  assert.equal(await registration.cancelPathChoice('buyer', String(a._id)), true)
+  assert.equal((await models.Workshop.findById(a._id)).currentParticipants, 0)
+  assert.equal(await registration.cancelPathChoice('buyer', String(a._id)), false)
+  assert((await choose(c)).ok)
+  // A congress registration is not a PATH choice and stays untouched.
+  const congress = await models.Workshop.create({ title: 'Congres', description: 'Test', wsType: 'workshop', maxParticipants: 5 })
+  assert((await registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(congress._id) })).ok)
+  assert.equal(await registration.cancelPathChoice('buyer', String(congress._id)), false)
+  assert.equal((await models.Workshop.findById(congress._id)).currentParticipants, 1)
+})
+test('every registration and removal leaves a row in the history', async () => {
+  const { registration, pathWorkshop, choose } = await pathSetup()
+  const day = new Date('2026-12-04T00:00:00Z')
+  const first = await pathWorkshop('a', { date: day, time: '10:00–14:00' })
+  const overlapping = await pathWorkshop('b', { date: day, time: '12:00–14:00' })
+  const history = async () => Array.from(
+    await models.RegistrationLog.find({}).sort({ at: 1, _id: 1 }).lean(),
+    row => [row.userId, row.workshopTitle, row.pathSlug, row.action, row.by],
+  )
+
+  assert((await choose(first)).ok)
+  // A refused choice rolls back with its transaction and leaves nothing behind.
+  assert.equal((await choose(overlapping)).code, 'time_clash')
+  assert.deepEqual(await history(), [['buyer', 'PATH a', 'a', 'registered', 'participant']])
+
+  assert.equal(await registration.cancelPathChoice('buyer', String(first._id)), true)
+  assert.equal(await registration.cancelPathChoice('buyer', String(first._id)), false)
+  assert((await registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(overlapping._id), adminOverride: true })).ok)
+  assert.deepEqual(await history(), [
+    ['buyer', 'PATH a', 'a', 'registered', 'participant'],
+    ['buyer', 'PATH a', 'a', 'cancelled', 'participant'],
+    ['buyer', 'PATH b', 'b', 'registered', 'admin'],
+  ])
+
+  // Registrations made before the history existed are copied once, with their own time.
+  const old = await models.Registration.create({ userId: 'buyer', workshopId: String(first._id) })
+  assert.equal(await registration.backfillRegistrationLog(), 1)
+  assert.equal(await registration.backfillRegistrationLog(), 0)
+  const copied = await models.RegistrationLog.findOne({ by: 'backfill' }).lean()
+  assert.deepEqual([copied.workshopTitle, copied.action, copied.at.getTime()], ['PATH a', 'registered', old.createdAt.getTime()])
+  assert.equal(await models.RegistrationLog.countDocuments(), 4)
+
+  // Deleting a workshop is logged while its title can still be read.
+  await registration.logRegistrationChanges([{ userId: 'buyer', workshopId: String(first._id), action: 'workshop_deleted', by: 'admin' }])
+  await models.Workshop.deleteOne({ _id: first._id })
+  assert.deepEqual((await history()).at(-1), ['buyer', 'PATH a', 'a', 'workshop_deleted', 'admin'])
+})
+test('publishing the PATH programme is repeatable and feeds the choice page', async () => {
+  const registration = load('src/lib/registration.ts', { mongoose, '@/lib/mongodb': connection, '@/models': models })
+  const project = load('src/lib/path-project.ts')
+  const choice = load('src/lib/path-choice.ts', {
+    '@/lib/mongodb': connection, '@/models': models, '@/lib/registration': registration,
+    '@/lib/path-project': project, '@/lib/workshop-choice': load('src/lib/workshop-choice.ts'),
+  })
+  const total = project.pathWorkshops.length
+  assert.equal(new Set(project.pathWorkshops.map(w => w.slug)).size, total)
+  assert.deepEqual({ ...(await choice.syncPathWorkshops(12)) }, { created: total, total })
+  // Every workshop is on the programme once, with a day and hours that make sense.
+  assert.deepEqual(Array.from(project.pathWorkshops, w => w.number), Array.from({ length: total }, (_, i) => i + 1))
+  assert(project.pathWorkshops.every(w => /^2026-12-0[45]$/.test(w.day) && w.start < w.end && w.location))
+  assert.deepEqual(Array.from(project.pathProgramme, d => [d.label, d.workshops.length]), [['Vineri, 4 decembrie', 9], ['Sâmbătă, 5 decembrie', 10]])
+
+  // Mini Knots & Sutures runs 10:00–14:00 on Friday, across three other workshops.
+  const first = await models.Workshop.findOne({ pathSlug: 'sscr-knots-sutures' })
+  assert.deepEqual([first.date.toISOString().slice(0, 10), first.time, first.location], ['2026-12-04', '10:00–14:00', 'UMFCD'])
+  await models.Workshop.updateOne({ _id: first._id }, { $set: { maxParticipants: 3, time: '08:00' } })
+  // A second run adds nothing, keeps the seats the organisers edited and
+  // puts the programme's hours back.
+  assert.deepEqual({ ...(await choice.syncPathWorkshops(12)) }, { created: 0, total })
+  assert.deepEqual([(await models.Workshop.findById(first._id)).maxParticipants, (await models.Workshop.findById(first._id)).time], [3, '10:00–14:00'])
+
+  let state = await choice.getPathChoiceState('buyer')
+  assert.deepEqual([state.holdsTicket, state.limit, state.chosenCount], [false, 0, 0])
+  await payFor(await product({ category: 'workshop', type: 'path', workshopAccess: true }))
+  await payFor(await product({ category: 'workshop', type: 'addon', extraWorkshops: 1 }))
+  assert((await registration.registerUserForWorkshop({ userId: 'buyer', workshopId: String(first._id), requireTicket: true, pathOnly: true })).ok)
+  state = await choice.getPathChoiceState('buyer')
+  assert.deepEqual([state.holdsTicket, state.limit, state.chosenCount], [true, 3, 1])
+  const chosen = state.items.find(item => item.slug === first.pathSlug)
+  assert.deepEqual([chosen.chosen, chosen.seats, chosen.seatsLeft, chosen.day, chosen.time], [true, 3, 2, '2026-12-04', '10:00–14:00'])
+  assert.deepEqual(Array.from(state.items.filter(item => item.clashes), item => item.slug).sort(), ['epilepsia-dincolo-de-convulsii', 'explorare-oculara', 'victime-multiple'])
+})
+test('PATH choice opens with the settings and the announced date', async () => {
+  const project = load('src/lib/path-project.ts')
+  const choice = load('src/lib/path-choice.ts', {
+    '@/lib/mongodb': connection, '@/models': models, '@/lib/registration': {},
+    '@/lib/path-project': project, '@/lib/workshop-choice': load('src/lib/workshop-choice.ts'),
+  })
+  const opens = Date.parse(project.pathAudience.workshopChoiceOpensAt)
+  const enabled = { globalRegistrationEnabled: true, registrationStartTime: null, registrationDeadline: null }
+  assert.equal(choice.pathChoiceOpen(enabled, opens - 1, true), false)
+  assert.equal(choice.pathChoiceOpen(enabled, opens, true), true)
+  assert.equal(choice.pathChoiceOpen({ ...enabled, globalRegistrationEnabled: false }, opens, true), false)
+  assert.equal(choice.pathChoiceOpen({ ...enabled, registrationDeadline: new Date(opens - 1000).toISOString() }, opens, true), false)
+  // Only the local dev server may skip the date, never the settings.
+  assert.equal(choice.pathChoiceOpen(enabled, opens - 1, false), true)
+  assert.equal(choice.pathChoiceOpen({ ...enabled, globalRegistrationEnabled: false }, opens - 1, false), false)
+})
+test('a ticket that includes a third workshop lets its holder choose three', async () => {
+  const { pathWorkshop, choose, registration } = await pathSetupFor({ extraWorkshops: 1 })
+  const choice = load('src/lib/path-choice.ts', {
+    '@/lib/mongodb': connection, '@/models': models, '@/lib/registration': registration,
+    '@/lib/path-project': load('src/lib/path-project.ts'), '@/lib/workshop-choice': load('src/lib/workshop-choice.ts'),
+  })
+  const [a, b, c, d] = await Promise.all(['a', 'b', 'c', 'd'].map(slug => pathWorkshop(slug)))
+  for (const w of [a, b, c]) assert((await choose(w)).ok)
+  assert.equal((await choose(d)).code, 'user_limit')
+  assert.equal((await choice.getPathChoiceState('buyer')).limit, 3)
+})
+test('the choice page announces the opening time only while it is ahead', async () => {
+  const choice = load('src/lib/path-choice.ts', {
+    '@/lib/mongodb': connection, '@/models': models, '@/lib/registration': {},
+    '@/lib/path-project': load('src/lib/path-project.ts'), '@/lib/workshop-choice': load('src/lib/workshop-choice.ts'),
+  })
+  const start = '2026-11-30T20:00:00.000Z'
+  assert.equal(choice.pathChoiceOpensAt({ registrationStartTime: start }, Date.parse(start) - 1), start)
+  assert.equal(choice.pathChoiceOpensAt({ registrationStartTime: start }, Date.parse(start)), null)
+  assert.equal(choice.pathChoiceOpensAt({ registrationStartTime: null }, 0), null)
 })

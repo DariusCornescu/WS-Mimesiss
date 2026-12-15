@@ -8,11 +8,11 @@ import PaymentResult from '@/components/payments/PaymentResult'
 import PaymentShell from '@/components/payments/PaymentShell'
 import { fulfillPayment } from '@/lib/payment-fulfillment'
 import { getAppSettings } from '@/lib/settings'
-import { getActiveEdition } from '@/lib/editions'
 import { stripe } from '@/lib/stripe'
-import { workshopChoiceOpen } from '@/lib/workshop-choice'
 import { loginUrl } from '@/lib/return-to'
 import { MAX_WORKSHOPS_PER_USER, workshopEntitlements } from '@/lib/registration'
+import { pathChoiceOpen } from '@/lib/path-choice'
+import { PATH_CHOICE_HREF } from '@/lib/path-project'
 
 type SearchParams = Promise<{ payment_intent?: string | string[] }>
 
@@ -81,7 +81,7 @@ export default async function PaymentSuccessPage({ searchParams }: { searchParam
     }
   }
 
-  const choiceOpen = workshopTicket && workshopChoiceOpen(await getAppSettings(), Boolean(await getActiveEdition()))
+  const choiceOpen = workshopTicket && pathChoiceOpen(await getAppSettings())
   const workshopNote = !workshopTicket
     ? 'Îl poți deschide oricând din secțiunea „Biletele mele”.'
     : (extraWorkshops > 0 ? `Ai inclus și ${extraWorkshops === 1 ? 'un workshop' : `${extraWorkshops} workshopuri`} în plus, deci vei putea alege ${MAX_WORKSHOPS_PER_USER + extraWorkshops} workshopuri. ` : '')
@@ -102,7 +102,7 @@ export default async function PaymentSuccessPage({ searchParams }: { searchParam
           description="Plata a fost confirmată, iar biletul a fost emis în contul tău."
           detail={workshopNote}
           actions={choiceOpen
-            ? [{ href: '/congres/workshops', label: 'Alege workshopurile' }, { href: '/dashboard/tickets', label: 'Vezi biletele mele', variant: 'secondary' }]
+            ? [{ href: PATH_CHOICE_HREF, label: 'Alege workshopurile' }, { href: '/dashboard/tickets', label: 'Vezi biletele mele', variant: 'secondary' }]
             : [{ href: '/dashboard/tickets', label: 'Vezi biletele mele' }]}
         />
       ) : state === 'pending' ? (
