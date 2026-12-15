@@ -5,6 +5,7 @@ import { Registration, Workshop } from '@/models'
 import AttendanceToggle from '@/components/AttendanceToggle'
 import PageIntro from '@/components/ui/PageIntro'
 import { requireRoleOrRedirect } from '@/lib/auth'
+import AttendeePayments from '@/components/moderator/AttendeePayments'
 
 export default async function AttendancePage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params
@@ -118,6 +119,8 @@ export default async function AttendancePage({ params }: { params: Promise<{ use
           </div>
         </dl>
       </section>
+
+      <AttendeePayments clerkId={user.clerkId} />
 
       <section aria-labelledby="attendance-registrations-heading" className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">

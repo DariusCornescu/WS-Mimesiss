@@ -4,6 +4,7 @@ import { getUser } from '@/app/dashboard/profile/actions';
 import connectDB from '@/lib/mongodb';
 import { Registration, Workshop } from '@/models';
 import AttendanceToggle from '@/components/AttendanceToggle';
+import AttendeePayments from '@/components/moderator/AttendeePayments';
 import { requireRoleOrRedirect } from '@/lib/auth';
 import { getActiveEdition } from '@/lib/editions';
 import { orderForAttendance } from '@/lib/attendance-order';
@@ -99,6 +100,8 @@ export default async function AttendancePage({ params }: { params: Promise<{ use
 					<span className="status-chip mt-3 bg-muted capitalize text-foreground">{user.userType}</span>
 				)}
 			</section>
+
+			<AttendeePayments clerkId={user.clerkId} />
 
 			<section aria-labelledby="attendee-workshops" className="space-y-3">
 				<div className="flex items-baseline justify-between gap-3">
