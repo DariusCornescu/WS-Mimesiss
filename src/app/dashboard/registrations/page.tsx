@@ -5,6 +5,7 @@ import { FaArrowRight, FaCheckCircle, FaCircle, FaTimes } from 'react-icons/fa'
 import { getMyRegistrations } from '@/app/congres/workshops/actions'
 import { getAppSettings } from '@/lib/settings'
 import PageIntro from '@/components/ui/PageIntro'
+import { PATH_CHOICE_HREF } from '@/lib/path-project'
 
 export default async function RegistrationsPage() {
   const clerkUser = await currentUser()
@@ -82,7 +83,7 @@ export default async function RegistrationsPage() {
             Descoperă programul și alege workshopurile potrivite pentru tine.
           </p>
           <Link
-            href="/congres/workshops"
+            href={PATH_CHOICE_HREF}
             className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-accent/50 bg-primary px-5 py-3 font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Vezi workshopurile disponibile

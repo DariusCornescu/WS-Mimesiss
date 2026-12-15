@@ -1,12 +1,12 @@
 import mongoose, { Types } from 'mongoose'
 import connectDB from '@/lib/mongodb'
-import { Workshop, Registration, User, Ticket, Payment, IssuedTicket } from '@/models'
+import { Workshop, Registration, RegistrationLog, User, Ticket, Payment, IssuedTicket } from '@/models'
 
 export type RegisterResult =
   | { ok: true }
   | {
       ok: false
-      code: 'not_found' | 'not_open' | 'full' | 'duplicate' | 'user_limit' | 'ticket_required' | 'unknown'
+      code: 'not_found' | 'not_open' | 'full' | 'duplicate' | 'user_limit' | 'time_clash' | 'ticket_required' | 'unknown'
       message: string
     }
 
@@ -26,9 +26,93 @@ interface WorkshopGate {
   status: 'active' | 'cancelled' | 'completed'
   editionId?: Types.ObjectId
   maxParticipants: number
+  pathSlug?: string | null
+  date?: Date | null
+  time?: string | null
+}
+
+/** PATH workshops are the ones carrying a slug; the rest belong to the congress. */
+function sameGroupFilter(workshop: Pick<WorkshopGate, 'pathSlug'>) {
+  return workshop.pathSlug ? { $type: 'string' } : { $not: { $type: 'string' } }
+}
+
+/** Minutes of a "10:00–12:00" range; a bare start time counts as one minute. */
+function slotMinutes(time: string): [number, number] | null {
+  const marks = time.match(/\d{1,2}:\d{2}/g)?.map(mark => {
+    const [hours, minutes] = mark.split(':').map(Number)
+    return hours * 60 + minutes
+  })
+  if (!marks) return null
+  const [start, end] = marks
+  return [start, end !== undefined && end > start ? end : start + 1]
+}
+
+/** Same day and overlapping hours; workshops without a schedule never clash. */
+export function sameTimeSlot(a: Pick<WorkshopGate, 'date' | 'time'>, b: Pick<WorkshopGate, 'date' | 'time'>): boolean {
+  if (!a.date || !b.date || !a.time || !b.time) return false
+  if (new Date(a.date).toISOString().slice(0, 10) !== new Date(b.date).toISOString().slice(0, 10)) return false
+  const first = slotMinutes(a.time)
+  const second = slotMinutes(b.time)
+  if (!first || !second) return a.time === b.time
+  return first[0] < second[1] && second[0] < first[1]
 }
 
 type Session = mongoose.ClientSession | null
+
+export interface RegistrationChange {
+  userId: string
+  workshopId: string
+  action: 'registered' | 'cancelled' | 'removed' | 'workshop_deleted'
+  by: 'participant' | 'admin' | 'backfill'
+  /** Defaults to now. */
+  at?: Date
+}
+
+/**
+ * Append rows to the registration history. Pass the session of the
+ * transaction making the change, so the two are saved or dropped together.
+ * A workshop deletion must be logged before the workshop is deleted, while
+ * its title can still be read.
+ */
+export async function logRegistrationChanges(changes: RegistrationChange[], session: Session = null): Promise<void> {
+  if (changes.length === 0) return
+  const workshopIds = [...new Set(changes.map(change => change.workshopId))].filter(id => Types.ObjectId.isValid(id))
+  const workshops = await Workshop.find({ _id: { $in: workshopIds } }).session(session)
+    .select('title pathSlug')
+    .lean() as unknown as { _id: Types.ObjectId; title: string; pathSlug?: string | null }[]
+  const byId = new Map(workshops.map(workshop => [String(workshop._id), workshop]))
+  const now = new Date()
+  await RegistrationLog.insertMany(changes.map(change => {
+    const workshop = byId.get(change.workshopId)
+    return { ...change, at: change.at ?? now, workshopTitle: workshop?.title ?? '', pathSlug: workshop?.pathSlug ?? undefined }
+  }), { session: session ?? undefined })
+}
+
+/**
+ * Copy into the history every registration that is missing from it, such as
+ * those made before the history existed. Safe to run again: a registration
+ * whose latest row already says "registered" is skipped.
+ */
+export async function backfillRegistrationLog(): Promise<number> {
+  await connectDB()
+  const [registrations, latest] = await Promise.all([
+    Registration.find({}).select('userId workshopId createdAt').lean() as unknown as Promise<{ userId: string; workshopId: string; createdAt?: Date }[]>,
+    RegistrationLog.aggregate<{ _id: { userId: string; workshopId: string }; action: string }>([
+      { $sort: { at: 1, _id: 1 } },
+      { $group: { _id: { userId: '$userId', workshopId: '$workshopId' }, action: { $last: '$action' } } },
+    ]),
+  ])
+  const logged = new Set(latest.filter(row => row.action === 'registered').map(row => `${row._id.userId} ${row._id.workshopId}`))
+  const missing = registrations.filter(registration => !logged.has(`${registration.userId} ${registration.workshopId}`))
+  await logRegistrationChanges(missing.map(registration => ({
+    userId: registration.userId,
+    workshopId: registration.workshopId,
+    action: 'registered',
+    by: 'backfill',
+    at: registration.createdAt ?? new Date(),
+  })))
+  return missing.length
+}
 
 export interface WorkshopEntitlement {
   /** Holds a paid ticket with workshop access that still stands. */
@@ -94,6 +178,25 @@ async function extraWorkshopPlaces(userId: string, session: Session) {
   return (await workshopEntitlements([userId], session)).get(userId)?.extraPlaces ?? 0
 }
 
+/**
+ * Give up a PATH choice and free its seat, in one transaction. Returns false
+ * when there was nothing to remove or the workshop is not a PATH one.
+ */
+export async function cancelPathChoice(userId: string, workshopId: string): Promise<boolean> {
+  await connectDB()
+  if (!Types.ObjectId.isValid(workshopId)) return false
+  return mongoose.connection.transaction(async session => {
+    await User.updateOne({ clerkId: userId }, { $inc: { registrationRevision: 1 } }, { session })
+    const workshop = await Workshop.exists({ _id: workshopId, pathSlug: { $type: 'string' } }).session(session)
+    if (!workshop) return false
+    const deleted = await Registration.findOneAndDelete({ userId, workshopId }, { session })
+    if (!deleted) return false
+    await Workshop.updateOne({ _id: workshopId, currentParticipants: { $gt: 0 } }, { $inc: { currentParticipants: -1 } }, { session })
+    await logRegistrationChanges([{ userId, workshopId, action: 'cancelled', by: 'participant' }], session)
+    return true
+  })
+}
+
 /** Serialize each user's registrations and commit seat/count changes together. */
 export async function registerUserForWorkshop(opts: {
   userId: string
@@ -117,8 +220,10 @@ export async function registerUserForWorkshop(opts: {
    * access. Conferences and admin assignment are not affected.
    */
   requireTicket?: boolean
+  /** PATH choice flow: only a workshop carrying a `pathSlug` is accepted. */
+  pathOnly?: boolean
 }): Promise<RegisterResult> {
-  const { userId, workshopId, activeEditionId, registrationDeadline, registrationStartTime, adminOverride, requireTicket } = opts
+  const { userId, workshopId, activeEditionId, registrationDeadline, registrationStartTime, adminOverride, requireTicket, pathOnly } = opts
 
   await connectDB()
 
@@ -138,10 +243,10 @@ export async function registerUserForWorkshop(opts: {
       const owner = await User.findOneAndUpdate({ clerkId: userId }, { $inc: { registrationRevision: 1 } }, { session })
       if (!owner) return { ok: false, code: 'not_found', message: 'Profilul participantului nu a fost găsit.' } as RegisterResult
       const workshop = await Workshop.findById(workshopId).session(session)
-        .select('wsType status editionId maxParticipants')
+        .select('wsType status editionId maxParticipants pathSlug date time')
         .lean() as WorkshopGate | null
 
-      if (!workshop) {
+      if (!workshop || (pathOnly && !workshop.pathSlug)) {
         return { ok: false, code: 'not_found', message: 'Workshop-ul nu a fost găsit' }
       }
 
@@ -201,15 +306,28 @@ export async function registerUserForWorkshop(opts: {
           .map(reg => reg.workshopId)
           .filter(id => Types.ObjectId.isValid(id))
           .map(id => new Types.ObjectId(id))
-        const userWorkshopCount = otherIds.length === 0
-          ? 0
-          : await Workshop.countDocuments({ _id: { $in: otherIds }, wsType: 'workshop' }).session(session)
+        // The limit is counted inside one group, so PATH choices and congress
+        // registrations never use up each other's places.
+        const sameGroup = otherIds.length === 0
+          ? []
+          : await Workshop.find({ _id: { $in: otherIds }, wsType: 'workshop', pathSlug: sameGroupFilter(workshop) })
+            .session(session).select('date time')
+            .lean() as Pick<WorkshopGate, 'date' | 'time'>[]
+        const userWorkshopCount = sameGroup.length
+
+        if (workshop.pathSlug && sameGroup.some(other => sameTimeSlot(other, workshop))) {
+          throw new RegistrationRejected({
+            ok: false,
+            code: 'time_clash',
+            message: 'Ai deja un workshop ales în același interval orar.',
+          })
+        }
 
         if (userWorkshopCount >= MAX_WORKSHOPS_PER_USER) {
           const limit = MAX_WORKSHOPS_PER_USER + await extraWorkshopPlaces(userId, session)
           if (userWorkshopCount >= limit) {
             const addOnForSale = limit === MAX_WORKSHOPS_PER_USER
-              && await Ticket.exists({ extraWorkshops: { $gt: 0 }, enabled: true }).session(session)
+              && await Ticket.exists({ extraWorkshops: { $gt: 0 }, workshopAccess: { $ne: true }, enabled: true }).session(session)
             throw new RegistrationRejected({
               ok: false,
               code: 'user_limit',
@@ -222,6 +340,7 @@ export async function registerUserForWorkshop(opts: {
       }
 
       await Registration.create([{ userId, workshopId }], { session })
+      await logRegistrationChanges([{ userId, workshopId, action: 'registered', by: adminOverride ? 'admin' : 'participant' }], session)
       return { ok: true } as RegisterResult
     })
   } catch (error) {
