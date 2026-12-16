@@ -47,7 +47,7 @@ describe('AssociationHome', () => {
       event({ startDate: '2099-11-13T00:00:00.000Z' }),
       event({ id: 'e2', title: 'Balul bobocilor 2099', projectTitle: 'Balul bobocilor', href: '/proiecte/balul-bobocilor', startDate: '2099-12-01T00:00:00.000Z' }),
     ]} />)
-    const row = screen.getByRole('list', { name: 'Evenimente și proiecte' })
+    const row = screen.getByRole('list', { name: 'Ce urmează' })
     const items = within(row).getAllByRole('listitem')
     expect(items).toHaveLength(2)
     expect(within(items[0]).getByRole('link', { name: 'MIMESISS 2027' })).toHaveAttribute('href', '/congres')
@@ -60,5 +60,13 @@ describe('AssociationHome', () => {
     expect(screen.getByRole('heading', { name: 'Pregătim următoarele evenimente.' })).toBeInTheDocument()
     const hero = screen.getByRole('region', { name: /Împreună, dincolo/ })
     expect(within(hero).getAllByRole('link')[0]).toHaveAttribute('href', '/proiecte')
+  })
+
+  it('shows the four values under the hero and no contact call to action', () => {
+    render(<AssociationHome projects={[]} events={[]} />)
+    const values = screen.getByRole('list', { name: 'Valorile ASMM' })
+    expect(within(values).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Medicină', 'Comunitate', 'Experiențe', 'Împreună'])
+    expect(screen.queryByRole('heading', { name: 'Ai o idee? Construim împreună.' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Contactează-ne/ })).not.toBeInTheDocument()
   })
 })

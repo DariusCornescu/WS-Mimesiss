@@ -16,14 +16,17 @@ export const associationPillars = [
   {
     title: 'Formare practică',
     text: 'Workshopuri cu medici și instructori, în spitale militare și centre de simulare.',
+    image: '/project-stories/originals/workshops/img-6481-heic-0490462.webp',
   },
   {
     title: 'Cercetare',
     text: 'Sesiuni de comunicări științifice și concursuri în care studenții își prezintă lucrările.',
+    image: '/project-stories/originals/conference/img-0274-jpg-04de5fd.webp',
   },
   {
     title: 'Comunitate',
     text: 'Proiecte construite de voluntari, alături de colegi din toți anii de studiu.',
+    image: '/project-stories/originals/tent/photo-2026-10-10-10-44-30-8-jpg-4804ad2.webp',
   },
 ]
 
