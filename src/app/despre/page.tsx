@@ -3,7 +3,9 @@ import Link from 'next/link'
 import { FaArrowRight } from 'react-icons/fa'
 import HeaderContent from '@/components/ui/HeaderContent'
 import PersonCard from '@/components/ui/PersonCard'
-import { associationDepartments, associationMission, associationPillars, associationStats, involvementSteps } from '@/lib/association-content'
+import AboutShowcase from '@/components/asociatie/AboutShowcase'
+import JoinForm from '@/components/asociatie/JoinForm'
+import { associationDepartments, involvementSteps } from '@/lib/association-content'
 import styles from './page.module.css'
 
 export const metadata: Metadata = {
@@ -31,34 +33,9 @@ const extendedBoard = [
 export default function AboutPage() {
   return (
     <>
-      <HeaderContent kicker="Asociația · Misiune și echipă" title="Studenți la medicină militară" breadcrumbLabel="Despre noi" titleClassName={styles.mobileTitle} />
+      <HeaderContent compact title="Studenți la medicină militară" breadcrumbLabel="Despre noi" />
+      <AboutShowcase id="despre" anchors />
       <div className={styles.page}>
-        <section id="misiune" aria-labelledby="mission-title" className={`${styles.section} ${styles.mission}`}>
-          <div>
-            <p className={styles.eyebrow}>Cine suntem</p>
-            <h2 id="mission-title" className={styles.missionTitle}>Studenți care învață unii de la alții.</h2>
-          </div>
-          <div>
-            <p className={styles.lead}>{associationMission}</p>
-            <dl className={styles.stats}>
-              {associationStats.map(stat => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}
-            </dl>
-          </div>
-        </section>
-        <section id="activitati" aria-labelledby="activities-title" className={styles.section}>
-          <div className={styles.sectionHeading}>
-            <p className={styles.eyebrow}>Ce facem</p>
-            <h2 id="activities-title">Medicina militară, dincolo de curs</h2>
-          </div>
-          <ul className={styles.cards}>
-            {associationPillars.map((pillar, index) => <li key={pillar.title}>
-              <span className={styles.cardIndex} aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-              <h3>{pillar.title}</h3>
-              <p>{pillar.text}</p>
-            </li>)}
-          </ul>
-          <Link href="/proiecte" className={styles.textLink}>Vezi proiectele asociației <FaArrowRight aria-hidden="true" /></Link>
-        </section>
         <section id="departamente" aria-labelledby="departments-title" className={styles.section}>
           <div className={styles.sectionHeading}>
             <p className={styles.eyebrow}>Structura asociației</p>
@@ -90,19 +67,32 @@ export default function AboutPage() {
           </div>
         </section>
         <section id="implica-te" aria-labelledby="involve-title" className={`${styles.section} ${styles.involve}`}>
-          <div className={styles.sectionHeading}>
-            <p className={styles.eyebrow}>Alătură-te</p>
-            <h2 id="involve-title">Cum te poți implica</h2>
+          <div>
+            <div className={styles.sectionHeading}>
+              <p className={styles.eyebrow}>Alătură-te</p>
+              <h2 id="involve-title">Cum te poți implica</h2>
+            </div>
+            <ol className={styles.steps}>
+              {involvementSteps.map(step => <li key={step.title}>
+                <h3>{step.title}</h3>
+                <p>{step.text}</p>
+              </li>)}
+            </ol>
           </div>
-          <ol className={styles.steps}>
-            {involvementSteps.map(step => <li key={step.title}>
-              <h3>{step.title}</h3>
-              <p>{step.text}</p>
-            </li>)}
-          </ol>
-          <Link href="/contact" className={styles.button}>Scrie-ne <FaArrowRight aria-hidden="true" /></Link>
+          <div className={styles.formCard}>
+            <h3 className={styles.formTitle}>Scrie-ne direct de aici</h3>
+            <p className={styles.formLead}>Lasă-ne adresa ta și câteva rânduri. Mesajul ajunge la echipa ASMM și îți răspundem pe e-mail.</p>
+            <JoinForm />
+          </div>
         </section>
       </div>
+      <section className={styles.idea} aria-labelledby="idea-title">
+        <div>
+          <p className={styles.ideaEyebrow}>Hai să vorbim</p>
+          <h2 id="idea-title">Ai o idee? Construim împreună.</h2>
+        </div>
+        <Link href="/contact" className={styles.ideaButton}>Contactează-ne <FaArrowRight aria-hidden="true" /></Link>
+      </section>
     </>
   )
 }

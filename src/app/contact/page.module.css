@@ -1,0 +1,58 @@
+/* Colours come from the tokens in globals.css and public.css; never add a hex value here. */
+.page { max-width: 1232px; margin: 0 auto; padding: 48px 24px 88px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; align-items: start; }
+
+.eyebrow { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; color: hsl(var(--brand-header)); font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.eyebrow::before { content: ''; width: 28px; height: 2px; background: hsl(var(--brand-header)); }
+
+/* The official address, as one large dark panel. */
+.mail { position: relative; overflow: hidden; padding: 40px; border-radius: 26px; background: hsl(var(--brand-header)); color: hsl(var(--brand-ivory)); }
+.mail::after { content: ''; position: absolute; top: -90px; right: -90px; width: 260px; height: 260px; border-radius: 50%; box-shadow: 0 0 0 36px hsl(var(--brand-ivory) / .05), 0 0 0 72px hsl(var(--brand-ivory) / .035); pointer-events: none; }
+.mailEyebrow { margin-bottom: 14px; color: hsl(var(--brand-sand)); font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.mailTitle { max-width: 18ch; font-size: clamp(28px, 3vw, 40px); font-weight: 800; line-height: 1.12; letter-spacing: -.03em; text-wrap: balance; }
+.mailText { max-width: 44ch; margin: 16px 0 32px; color: hsl(var(--brand-ivory) / .85); font-size: 16px; line-height: 1.7; }
+.mailLink { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 12px; min-height: 52px; max-width: 100%; padding: 12px 22px; border-radius: 999px; background: hsl(var(--brand-ivory)); color: hsl(var(--brand-deep)); font-size: 17px; font-weight: 650; overflow-wrap: anywhere; transition: background .2s, transform .2s; }
+.mailLink svg { flex-shrink: 0; width: 22px; height: 22px; }
+.mailLink:hover { background: hsl(var(--brand-sand)); transform: translateY(-2px); }
+.mailLink:focus-visible { outline: 3px solid hsl(var(--brand-sand)); outline-offset: 3px; }
+
+/* People: one row each, the way to reach them on the right. */
+.people { margin: 0; padding: 0; list-style: none; border-top: 1px solid hsl(var(--public-line)); }
+.people li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; border-bottom: 1px solid hsl(var(--public-line)); }
+.role { color: hsl(var(--muted-foreground)); font-size: 13px; line-height: 1.4; }
+.name { margin-top: 2px; color: hsl(var(--foreground)); font-size: 19px; font-weight: 700; line-height: 1.3; }
+.reach { display: inline-flex; flex-shrink: 0; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px; border: 1px solid hsl(var(--public-line)); border-radius: 999px; background: hsl(var(--card)); color: hsl(var(--foreground)); font-size: 15px; font-weight: 650; transition: border-color .2s, background .2s, color .2s; }
+.reach svg { flex-shrink: 0; width: 18px; height: 18px; color: hsl(var(--brand-header)); }
+.reach:hover { border-color: hsl(var(--brand-header)); background: hsl(var(--brand-header)); color: hsl(var(--brand-ivory)); }
+.reach:hover svg { color: hsl(var(--brand-sand)); }
+.reach:focus-visible, .socialCard:focus-visible { outline: 3px solid hsl(var(--public-focus)); outline-offset: 3px; }
+
+.social { margin-top: 64px; }
+.socialList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.socialCard { display: flex; align-items: center; gap: 18px; min-height: 96px; padding: 20px 24px; border: 1px solid hsl(var(--public-line)); border-radius: 20px; background: hsl(var(--card)); color: hsl(var(--foreground)); transition: border-color .2s, transform .2s; }
+.socialCard:hover { border-color: hsl(var(--brand-header) / .5); transform: translateY(-3px); }
+.socialIcon { display: grid; place-items: center; flex-shrink: 0; width: 56px; height: 56px; border-radius: 16px; background: hsl(var(--brand-header)); color: hsl(var(--brand-sand)); }
+.socialIcon svg { width: 30px; height: 30px; }
+.socialCopy { display: grid; flex: 1; min-width: 0; }
+.socialCopy strong { font-size: 18px; }
+.socialCopy span { color: hsl(var(--muted-foreground)); font-size: 14px; }
+.socialArrow { flex-shrink: 0; width: 24px; height: 24px; color: hsl(var(--brand-header)); transition: transform .25s; }
+.socialCard:hover .socialArrow { transform: translate(3px, -3px); }
+
+@media (max-width: 1023px) {
+  .layout { grid-template-columns: 1fr; gap: 40px; }
+}
+
+@media (max-width: 639px) {
+  .page { padding: 28px 16px 56px; }
+  .mail { padding: 28px 22px; border-radius: 20px; }
+  .mailLink { font-size: 15px; padding: 12px 18px; }
+  .people li { flex-direction: column; align-items: start; gap: 10px; }
+  .social { margin-top: 48px; }
+  .socialList { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mailLink, .reach, .socialCard, .socialArrow { transition: none; }
+  .mailLink:hover, .socialCard:hover, .socialCard:hover .socialArrow { transform: none; }
+}
