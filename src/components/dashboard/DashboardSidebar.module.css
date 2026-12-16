@@ -1,3 +1,18 @@
+.desktopSidebar,
+.mobileNavigation {
+  /* The sidebar reads its own palette: sand for the account, burgundy for admin. */
+  --card: var(--sidebar);
+  --foreground: var(--sidebar-foreground);
+  --muted: var(--sidebar-hover);
+  --muted-foreground: var(--sidebar-muted);
+  --border: var(--sidebar-border);
+  --accent: var(--sidebar-label);
+  --primary: var(--sidebar-active);
+  --primary-foreground: var(--sidebar-active-foreground);
+  --destructive: var(--sidebar-danger);
+  color: hsl(var(--foreground));
+}
+
 .desktopSidebar {
   display: none;
 }
@@ -7,9 +22,7 @@
   z-index: 40;
   width: 100%;
   border-bottom: 1px solid hsl(var(--border) / .55);
-  background: hsl(var(--card) / .96);
-  box-shadow: 0 1rem 2.5rem hsl(var(--background) / .24);
-  backdrop-filter: blur(18px);
+  background: hsl(var(--card));
 }
 
 .mobileBar {
@@ -123,14 +136,13 @@
 }
 
 .navLinkActive {
-  border-color: hsl(var(--accent) / .38);
+  border-color: transparent;
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
-  box-shadow: inset .2rem 0 0 hsl(var(--accent));
 }
 
 .navLinkActive:hover {
-  border-color: hsl(var(--accent) / .55);
+  border-color: transparent;
   background: hsl(var(--primary) / .9);
   color: hsl(var(--primary-foreground));
   transform: none;
@@ -164,8 +176,7 @@
     height: calc(100svh - 5.375rem);
     flex: 0 0 18.5rem;
     border-right: 1px solid hsl(var(--border) / .55);
-    background: hsl(var(--card) / .94);
-    backdrop-filter: blur(18px);
+    background: hsl(var(--card));
   }
 
   .desktopInner {

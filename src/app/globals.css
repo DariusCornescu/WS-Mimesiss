@@ -11,11 +11,11 @@
    * Wrapping them here would break every `/nn` opacity modifier
    * (bg-card/80, bg-primary/90, border-border/50, ...) — roughly 220 sites.
    *
-   * The app is dark-only: <html class="dark"> is hardcoded in layout.tsx and
-   * there is no theme toggle, so there is no `.dark` override block. The class
-   * itself stays, because 12 `dark:` variants on stock palette colours use it.
-   *
-   * Warm charcoal, burgundy, ivory and rose form the shared platform palette.
+   * There is one light theme and no toggle. :root holds the account palette
+   * (ivory and burgundy, like the public site); `.admin-surface` below turns
+   * the admin and staff pages into a neutral workbench with a burgundy sidebar.
+   * The public site has its own scope in components/asociatie/public.css, and
+   * project stories keep their dark --story-* palette.
    */
   :root {
     --story-background: 340 6.977% 8.431%;
@@ -26,25 +26,26 @@
     --story-accent: 4.839 49.206% 75.294%;
     --story-border: 353.684 10.383% 35.882%;
     --story-copper: 12 69.892% 54.510%;   /* #DC5A3A - MIMESISS logo copper */
-    --background: 340.000 6.977% 8.431%; /* #171415 */
-    --foreground: 33.103 52.727% 89.216%; /* #F2E5D5 */
-    --card: 340.000 10.000% 11.765%; /* #211B1D */
-    --card-foreground: 33.103 52.727% 89.216%; /* #F2E5D5 */
-    --popover: 340.000 10.000% 11.765%; /* #211B1D */
-    --popover-foreground: 33.103 52.727% 89.216%; /* #F2E5D5 */
-    --primary: 355.714 50.602% 32.549%; /* #7D292F */
-    --primary-foreground: 33.103 52.727% 89.216%; /* #F2E5D5 */
-    --secondary: 35.000 56.604% 79.216%; /* #E8CFAC */
-    --secondary-foreground: 354.146 45.055% 17.843%; /* #42191D */
-    --muted: 345.000 10.256% 15.294%; /* #2B2325 */
-    --muted-foreground: 7.059 10.828% 69.216%; /* #B9AAA8 */
-    --accent: 4.839 49.206% 75.294%; /* #DFA6A1 */
-    --accent-foreground: 340.000 6.977% 8.431%; /* #171415 */
-    --destructive: 0.000 90.604% 70.784%; /* #F87171 */
-    --destructive-foreground: 340.000 6.977% 8.431%; /* #171415 */
-    --border: 353.684 10.383% 35.882%; /* #655254 */
-    --input: 351.429 8.936% 46.078%; /* #806B6E */
-    --ring: 4.839 49.206% 75.294%; /* #DFA6A1 */
+    /* Account area (Contul meu, payment, auth): ivory, continuing the public site. */
+    --background: 33 60% 97%; /* #FCF8F3 */
+    --foreground: 354 45% 18%; /* #42191D */
+    --card: 40 100% 99%; /* #FFFDF9 */
+    --card-foreground: 354 45% 18%; /* #42191D */
+    --popover: 40 100% 99%; /* #FFFDF9 */
+    --popover-foreground: 354 45% 18%; /* #42191D */
+    --primary: 357 59% 29%; /* #761E23 */
+    --primary-foreground: 37 100% 96%; /* #FFF8ED */
+    --secondary: 35 57% 79%; /* #E8CFAC */
+    --secondary-foreground: 354 45% 18%; /* #42191D */
+    --muted: 30 47% 93%; /* #F5ECE3 */
+    --muted-foreground: 357 13% 34%; /* #624C4D */
+    --accent: 357 46% 44%; /* #A33D42 */
+    --accent-foreground: 37 100% 96%; /* #FFF8ED */
+    --destructive: 358 62% 39%; /* #A3262A */
+    --destructive-foreground: 37 100% 96%; /* #FFF8ED */
+    --border: 28 45% 84%; /* #E8D4C3 */
+    --input: 11 12% 56%; /* #9C8580, 3.3:1 on the background for control edges */
+    --ring: 357 46% 44%; /* #A33D42 */
     --brand-header: 355.946 57.813% 25.098%; /* #651B20 */
     --brand-deep: 354.146 45.055% 17.843%; /* #42191D */
     --brand-ivory: 33.103 52.727% 89.216%; /* #F2E5D5 */
@@ -55,11 +56,21 @@
     --path-cyan: 190 86% 56%; /* #2ECFEF */
     --path-ice: 195 60% 92%; /* #DEF1F7 */
     --path-teal: 192 90% 28%; /* #076E88 - cyan lizibil pe fundal deschis */
-    /* Status colours for ticket and scan states; AA on --card and --background. */
-    --success: 142 55% 58%; /* #5BCB80 */
-    --success-foreground: 340.000 6.977% 8.431%; /* #171415 */
-    --warning: 38 92% 62%; /* #F5B444 */
-    --warning-foreground: 340.000 6.977% 8.431%; /* #171415 */
+    /* Status colours; AA as text on --card and --background. */
+    --success: 142 56% 27%; /* #1E6B3A */
+    --success-foreground: 37 100% 96%; /* #FFF8ED */
+    --warning: 29 80% 30%; /* #8A4B0F */
+    --warning-foreground: 37 100% 96%; /* #FFF8ED */
+    /* Account sidebar: a sand panel beside the ivory content. */
+    --sidebar: 30 47% 93%; /* #F5ECE3 */
+    --sidebar-foreground: 354 45% 18%; /* #42191D */
+    --sidebar-muted: 357 13% 34%; /* #624C4D */
+    --sidebar-hover: 29 40% 87%; /* #EBDDD0 */
+    --sidebar-border: 28 45% 84%; /* #E8D4C3 */
+    --sidebar-label: 357 46% 44%; /* #A33D42 */
+    --sidebar-active: 357 59% 29%; /* #761E23 */
+    --sidebar-active-foreground: 37 100% 96%; /* #FFF8ED */
+    --sidebar-danger: 358 62% 39%; /* #A3262A */
     --radius: 0.5rem;
     /* Shell metrics shared by every sticky offset. */
     --header-h: 86px;
@@ -72,6 +83,31 @@
 
   @media (max-width: 600px) {
     :root { --header-h: 64px; }
+  }
+}
+
+@layer base {
+  /* Admin and staff pages: neutral, denser workbench; same burgundy actions. */
+  .admin-surface {
+    --background: 24 22% 95%; /* #F6F3F1 */
+    --foreground: 354 16% 12%; /* #241A1B */
+    --card: 0 0% 100%; /* #FFFFFF */
+    --card-foreground: 354 16% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 354 16% 12%;
+    --muted: 22 20% 92%; /* #EFEAE7 */
+    --muted-foreground: 355 6% 39%; /* #6B5E5F */
+    --border: 23 19% 86%; /* #E3DBD6 */
+    --input: 13 6% 58%; /* #9A8F8C, 3.1:1 on white */
+    --sidebar: 353 40% 12%; /* #2A1215 */
+    --sidebar-foreground: 33 53% 89%; /* #F2E5D5 */
+    --sidebar-muted: 7 11% 69%; /* #B9AAA8 */
+    --sidebar-hover: 352 35% 17%; /* #3A1C20 */
+    --sidebar-border: 353 28% 23%; /* #4A2A2E */
+    --sidebar-label: 35 57% 79%; /* #E8CFAC */
+    --sidebar-active: 35 57% 79%; /* #E8CFAC */
+    --sidebar-active-foreground: 354 45% 18%; /* #42191D */
+    --sidebar-danger: 0 74% 80%; /* #F2A7A7 */
   }
 }
 
@@ -110,15 +146,15 @@
   /* MIMESISS specific components */
   
   .mimesiss-title {
-    @apply text-4xl font-extrabold text-white sm:text-5xl md:text-6xl text-center;
+    @apply text-4xl font-extrabold text-foreground sm:text-5xl md:text-6xl text-center;
   }
   
   .mimesiss-subtitle {
-    @apply text-2xl font-bold text-gray-300 mt-4 text-center;
+    @apply text-2xl font-bold text-muted-foreground mt-4 text-center;
   }
   
   .mimesiss-description {
-    @apply mt-6 max-w-4xl mx-auto text-lg text-gray-400 leading-relaxed text-center;
+    @apply mt-6 max-w-4xl mx-auto text-lg text-muted-foreground leading-relaxed text-center;
   }
   
   .mimesiss-card {
@@ -154,7 +190,7 @@
   }
   
   .mimesiss-section-header {
-    @apply bg-gradient-to-r from-card/90 to-card rounded-lg p-8 text-white border border-border;
+    @apply bg-gradient-to-r from-card/90 to-card rounded-lg p-8 text-foreground border border-border;
   }
   
   .mimesiss-countdown-grid {
@@ -170,7 +206,7 @@
   }
   
   .mimesiss-countdown-label {
-    @apply text-sm text-gray-300 mt-1;
+    @apply text-sm text-muted-foreground mt-1;
   }
   
   /* Shared controls. Every interactive control is at least 44px tall on
@@ -217,7 +253,7 @@
   }
   
   .mimesiss-text-secondary {
-    @apply text-gray-300;
+    @apply text-muted-foreground;
   }
   
   .mimesiss-border-step-1 {
