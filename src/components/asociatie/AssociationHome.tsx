@@ -121,10 +121,9 @@ export default function AssociationHome({ projects, partners = [], events = [] }
         </div>}
       </section>
       <div data-entrance className={styles.aboutWrap}>
-        <AboutShowcase id="home-about" eyebrow="Despre noi" actions={<>
+        <AboutShowcase id="home-about" eyebrow="Despre noi" actions={
           <Link href="/despre" className={styles.button}>Cunoaște asociația <FaArrowRight aria-hidden="true" /></Link>
-          <Link href="/despre#implica-te" className={styles.textLink}>Cum te poți implica <FaArrowRight aria-hidden="true" /></Link>
-        </>} />
+        } />
       </div>
       <PartnerMarquee partners={partners} />
     </div>
