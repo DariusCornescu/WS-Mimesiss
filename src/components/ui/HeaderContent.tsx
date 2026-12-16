@@ -6,9 +6,21 @@ interface HeaderContentProps {
 	kicker?: string;
 	breadcrumbLabel?: string;
 	titleClassName?: string;
+	/** A short band: breadcrumb and title only, for association pages. */
+	compact?: boolean;
 }
 
-export default function HeaderContent({ title, kicker, breadcrumbLabel, titleClassName }: HeaderContentProps) {
+export default function HeaderContent({ title, kicker, breadcrumbLabel, titleClassName, compact = false }: HeaderContentProps) {
+	if (compact) {
+		return (
+			<header className="header-div header-compact">
+				<div className="mx-auto flex max-w-6xl flex-col gap-1">
+					<BreadCrumbs items={[{ label: breadcrumbLabel || title || "Pagina" }]} />
+					<h1 className={titleClassName}>{title || "Pagina"}</h1>
+				</div>
+			</header>
+		);
+	}
 	return (
 		<header
 			className="relative gap-6 bg-cover bg-center bg-no-repeat header-div py-8 "
