@@ -1,6 +1,6 @@
 import { currentUser } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
-import { FaUsers, FaCalendarAlt, FaUserPlus, FaCog, FaCreditCard, FaFolderOpen, FaTicketAlt, FaImages } from 'react-icons/fa'
+import { FaUsers, FaCalendarAlt, FaUserPlus, FaCog, FaCreditCard, FaFolderOpen, FaTicketAlt, FaImages, FaEnvelope } from 'react-icons/fa'
 import Link from 'next/link'
 import { syncUserWithDatabase } from '@/lib/auth'
 import { User as UserType } from '@/types/models'
@@ -135,6 +135,10 @@ export default async function AdminDashboard() {
             <Link href="/admin/parteneri" className="inline-flex min-h-12 items-center rounded-lg border border-border bg-background/35 px-4 py-3 text-sm font-semibold text-foreground transition hover:border-accent/40 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <FaUsers aria-hidden="true" className="mr-3 h-4 w-4 text-accent" />
               Parteneri și sponsori
+            </Link>
+            <Link href="/admin/mesaje" className="inline-flex min-h-12 items-center rounded-lg border border-border bg-background/35 px-4 py-3 text-sm font-semibold text-foreground transition hover:border-accent/40 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <FaEnvelope aria-hidden="true" className="mr-3 h-4 w-4 text-accent" />
+              Mesaje
             </Link>
             <Link
               href="/admin/tickets"
