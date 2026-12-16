@@ -61,7 +61,7 @@ function formatDate(date: Date | string): string {
 }
 
 const paymentStatus = {
-  completed: { label: 'Finalizată', className: 'border-secondary/30 bg-secondary/10 text-secondary' },
+  completed: { label: 'Finalizată', className: 'border-success/30 bg-success/10 text-success' },
   pending: { label: 'În așteptare', className: 'border-accent/30 bg-accent/10 text-accent' },
   failed: { label: 'Eșuată', className: 'border-destructive/30 bg-destructive/10 text-destructive' },
   refunded: { label: 'Rambursată', className: 'border-border bg-muted text-muted-foreground' },

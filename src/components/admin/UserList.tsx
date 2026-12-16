@@ -46,7 +46,7 @@ const userTypeLabel = (user: User) => (user.userType ? USER_TYPE_LABELS[user.use
 
 function RoleBadge({ role }: { role: Role }) {
   const tone = role === 'admin'
-    ? 'border-secondary/40 text-secondary'
+    ? 'border-secondary bg-secondary/50 text-secondary-foreground'
     : role === 'moderator' ? 'border-accent/40 text-accent' : 'border-border text-muted-foreground'
   return <span className={`status-chip border ${tone}`}>{ROLE_LABELS[role]}</span>
 }

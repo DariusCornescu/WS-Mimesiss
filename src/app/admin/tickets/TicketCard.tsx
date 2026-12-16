@@ -89,7 +89,7 @@ export function TicketCard({ ticket }: TicketCardProps) {
             <span
               className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${
                 ticket.enabled !== false
-                  ? 'border-secondary/35 bg-secondary/10 text-secondary'
+                  ? 'border-success/30 bg-success/10 text-success'
                   : 'border-border bg-muted text-muted-foreground'
               }`}
             >
