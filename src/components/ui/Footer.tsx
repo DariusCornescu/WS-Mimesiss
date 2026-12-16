@@ -48,10 +48,7 @@ export default function Footer() {
               className="h-auto w-full brightness-0 invert"
             />
           </Link>
-          <p className="mt-5 text-sm leading-7 text-[hsl(var(--brand-ivory)/.78)]">
-            Comunitatea studenților care învață, organizează și construiește împreună viitorul medicinei militare.
-          </p>
-          <div className="-ml-3 mt-4 flex items-center gap-1">
+          <div className="-ml-3 mt-6 flex items-center gap-1">
             <a href="mailto:office.asmm@gmail.com" aria-label="Trimite un e-mail către ASMM" className={iconLinkClass}>
               <FaEnvelope className="h-5 w-5" aria-hidden="true" />
             </a>

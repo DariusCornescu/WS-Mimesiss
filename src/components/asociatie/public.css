@@ -75,6 +75,9 @@
 .public-site .header-div .bg-gradient-to-r { background: hsl(var(--public-accent)); height: 5px; width: 68px; }
 .public-site .header-div .text-accent { color: hsl(var(--muted-foreground)); }
 .public-site .header-div .asmm-rise, .public-site .header-div .asmm-draw { animation: none; opacity: 1; transform: none; }
+.public-site .header-div.header-compact { padding: 22px 24px 30px; }
+.public-site .header-div.header-compact h1 { margin-top: 0; font-size: clamp(28px, 3vw, 40px); font-weight: 750; letter-spacing: -.03em; }
+@media (max-width: 639px) { .public-site .header-div.header-compact { padding: 12px 18px 22px; } }
 .public-site .mimesiss-subtitle { color: hsl(var(--foreground)); margin-bottom: 26px; text-align: left; }
 
 /* Shared dark-theme utilities, re-read for the light surface. */

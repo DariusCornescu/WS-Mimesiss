@@ -1,16 +1,25 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { FaArrowRight, FaInstagram } from 'react-icons/fa'
+import { PiCompassLight, PiHandshakeLight, PiStethoscopeLight, PiUsersThreeLight } from 'react-icons/pi'
+import type { IconType } from 'react-icons'
 import type { ProjectCard } from '@/lib/projects'
 import type { Partner } from '@/lib/partner-types'
 import type { UpcomingEvent } from '@/lib/events'
-import { associationMission, associationPillars, associationStats } from '@/lib/association-content'
 import { homeCards, homeHeroActions, type HomeCard } from '@/lib/home-highlights'
 import Countdown from '@/components/ui/Countdown'
 import PartnerMarquee from './PartnerMarquee'
+import AboutShowcase from './AboutShowcase'
 import styles from './AssociationHome.module.css'
 
 const INSTAGRAM_URL = 'https://www.instagram.com/asmm.bucuresti?igsh=MWExZHc0Y3hrNWh1bg=='
+
+const ENERGY: Array<{ label: string; icon: IconType }> = [
+  { label: 'Medicină', icon: PiStethoscopeLight },
+  { label: 'Comunitate', icon: PiUsersThreeLight },
+  { label: 'Experiențe', icon: PiCompassLight },
+  { label: 'Împreună', icon: PiHandshakeLight },
+]
 
 const rangeFormat = new Intl.DateTimeFormat('ro-RO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Bucharest' })
 
@@ -88,17 +97,17 @@ export default function AssociationHome({ projects, partners = [], events = [] }
           </div>
         </div>
       </section>
-      <div className={styles.energyBand} aria-label="Medicină, comunitate, experiențe, împreună">
-        <div className={styles.energyBandInner}>
-          <span>Medicină</span>
-          <span>Comunitate</span>
-          <span>Experiențe</span>
-          <span>Împreună</span>
-        </div>
+      <div className={styles.energyBand}>
+        <ul className={styles.energyBandInner} aria-label="Valorile ASMM">
+          {ENERGY.map(({ label, icon: Icon }) => <li key={label}>
+            <span className={styles.energyIcon} aria-hidden="true"><Icon /></span>
+            <span>{label}</span>
+          </li>)}
+        </ul>
       </div>
       <section data-entrance id="evenimente" aria-labelledby="events-title" className={styles.events}>
         <div className={styles.sectionHeading}>
-          <div><p className={styles.eyebrow}>Ce urmează</p><h2 id="events-title">Evenimente și proiecte</h2></div>
+          <h2 id="events-title" className={styles.eyebrow}>Ce urmează</h2>
           <Link href="/proiecte" className={styles.textLink}>Toate proiectele <FaArrowRight aria-hidden="true" /></Link>
         </div>
         {cards.length > 0 ? <ul className={styles.rail} aria-labelledby="events-title">
@@ -106,35 +115,18 @@ export default function AssociationHome({ projects, partners = [], events = [] }
         </ul> : <div className={styles.eventsEmpty}>
           <div>
             <h3>Pregătim următoarele evenimente.</h3>
-            <p>Datele noilor workshopuri, conferințe și ale următoarei ediții MIMESISS apar aici imediat ce sunt anunțate. Până atunci, urmărește-ne pe Instagram.</p>
+            <p>Datele noilor conferințe și ale următoarei ediții MIMESISS apar aici imediat ce sunt anunțate. Până atunci, urmărește-ne pe Instagram.</p>
           </div>
           <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={styles.textLink}><FaInstagram aria-hidden="true" /> @asmm.bucuresti</a>
         </div>}
       </section>
-      <section data-entrance className={styles.about} aria-labelledby="about-title">
-        <div className={styles.aboutIntro}>
-          <div><p className={styles.eyebrow}>Despre noi</p><h2 id="about-title">Studenți care învață<br />unii de la alții.</h2></div>
-          <div>
-            <p className={styles.aboutLead}>{associationMission}</p>
-            <dl className={styles.stats}>
-              {associationStats.map(stat => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}
-            </dl>
-          </div>
-        </div>
-        <ul className={styles.pillars}>
-          {associationPillars.map((pillar, index) => <li key={pillar.title}>
-            <span className={styles.pillarIndex} aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-            <h3>{pillar.title}</h3>
-            <p>{pillar.text}</p>
-          </li>)}
-        </ul>
-        <div className={styles.aboutActions}>
+      <div data-entrance className={styles.aboutWrap}>
+        <AboutShowcase id="home-about" eyebrow="Despre noi" actions={<>
           <Link href="/despre" className={styles.button}>Cunoaște asociația <FaArrowRight aria-hidden="true" /></Link>
           <Link href="/despre#implica-te" className={styles.textLink}>Cum te poți implica <FaArrowRight aria-hidden="true" /></Link>
-        </div>
-      </section>
+        </>} />
+      </div>
       <PartnerMarquee partners={partners} />
-      <section className={styles.contact} aria-labelledby="contact-title"><div><p className={styles.contactEyebrow}>Hai să vorbim</p><h2 id="contact-title">Ai o idee? Construim împreună.</h2></div><Link href="/contact" className={styles.button}>Contactează-ne <FaArrowRight aria-hidden="true" /></Link></section>
     </div>
   )
 }
