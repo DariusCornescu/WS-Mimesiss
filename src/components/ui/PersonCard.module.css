@@ -102,3 +102,31 @@
   .card:hover .portrait img { transform: scale(1.035); }
   .card:hover .caption h3 { color: hsl(var(--primary)); }
 }
+
+/*
+ * The burgundy shape behind each person keeps moving: it morphs, turns and
+ * breathes, and every card runs on its own clock so the row never moves in step.
+ * Uses the individual rotate/scale properties so the hover transforms still apply.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .portrait::before { animation: blobMorph var(--blob-speed, 13s) ease-in-out var(--blob-delay, 0s) infinite alternate; }
+  .portrait::after { animation: ringDrift calc(var(--blob-speed, 13s) * 1.6) ease-in-out var(--blob-delay, 0s) infinite alternate; }
+
+  .card:nth-child(3n + 2) { --blob-speed: 10s; --blob-delay: -4s; }
+  .card:nth-child(3n) { --blob-speed: 16s; --blob-delay: -9s; }
+  .card:nth-child(4n) { --blob-speed: 11.5s; --blob-delay: -2s; }
+  .card:nth-child(5n) { --blob-speed: 14.5s; --blob-delay: -7s; }
+}
+
+@keyframes blobMorph {
+  0% { border-radius: 42% 58% 38% 62% / 48% 40% 60% 52%; rotate: -10deg; scale: 1; }
+  30% { border-radius: 64% 36% 57% 43% / 36% 60% 40% 64%; rotate: 7deg; scale: 1.05; }
+  65% { border-radius: 33% 67% 62% 38% / 62% 33% 67% 38%; rotate: -3deg; scale: .96; }
+  100% { border-radius: 56% 44% 36% 64% / 42% 66% 34% 58%; rotate: 12deg; scale: 1.04; }
+}
+
+@keyframes ringDrift {
+  0% { border-radius: 58% 42% 62% 38% / 40% 54% 46% 60%; rotate: 8deg; }
+  50% { border-radius: 38% 62% 44% 56% / 60% 38% 62% 40%; rotate: -12deg; }
+  100% { border-radius: 50% 50% 34% 66% / 52% 44% 56% 48%; rotate: 16deg; }
+}
