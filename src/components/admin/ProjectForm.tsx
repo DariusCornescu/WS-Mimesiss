@@ -5,12 +5,18 @@ import Link from 'next/link'
 import { useActionState, useEffect, useState } from 'react'
 import type { AdminProject, ProjectFormState } from '@/app/admin/proiecte/actions'
 import { prepareMediaUpload } from '@/lib/media-upload'
+import { projectBlocksSchema, type ProjectBlock } from '@/lib/project-blocks'
+import { emptyEdition, type EditionFields } from '@/lib/project-edition-input'
+import ProjectBlocks from '@/components/asociatie/ProjectBlocks'
 import MediaLibraryPicker from './MediaLibraryPicker'
+import ProjectBlocksEditor, { type AlbumOption } from './ProjectBlocksEditor'
+import ProjectTemplatePicker, { type TemplateStart } from './ProjectTemplatePicker'
 
 type EditableProject = {
   title: string; summary: string; description: string; kicker: string
   kind: AdminProject['kind']; status: AdminProject['status']; coverImage: string
   slug: string; order: string; coverPositionX: number; coverPositionY: number
+  blocks: ProjectBlock[]; edition: EditionFields
 }
 type LocalDraft = { version: 1; token: string; fields: EditableProject }
 const draftKey = (id: string) => `mimesiss:project-draft:${id}`
@@ -27,7 +33,12 @@ function readDraft(raw: string): LocalDraft | null {
   }
   if (!['standard', 'announcement', 'congress'].includes(fields.kind) || !['draft', 'published'].includes(fields.status)) return null
   if (![fields.coverPositionX, fields.coverPositionY].every(value => Number.isFinite(value) && value >= 0 && value <= 100)) return null
-  return draft
+  // Drafts saved before blocks and editions existed simply have none.
+  const blocks = projectBlocksSchema.safeParse(fields.blocks ?? [])
+  if (!blocks.success) return null
+  const edition = fields.edition ?? emptyEdition
+  if (![edition.id, edition.title, edition.startDate, edition.endDate, edition.status].every(value => typeof value === 'string' && value.length <= 160)) return null
+  return { ...draft, fields: { ...fields, blocks: blocks.data, edition } }
 }
 
 export function LocalProjectDraftCleanup({ id, token }: { id?: string; token?: string }) {
@@ -44,10 +55,12 @@ export function LocalProjectDraftCleanup({ id, token }: { id?: string; token?: s
   return error ? <p role="status" className="text-sm text-muted-foreground">{error}</p> : null
 }
 
-export default function ProjectForm({ action, project, submitLabel }: {
+export default function ProjectForm({ action, project, submitLabel, albums = [], edition }: {
   action: (state: ProjectFormState, data: FormData) => Promise<ProjectFormState>
   project?: AdminProject
   submitLabel: string
+  albums?: AlbumOption[]
+  edition?: EditionFields
 }) {
   const [state, formAction, pending] = useActionState(action, {})
   const [fields, setFields] = useState<EditableProject>(() => ({
@@ -55,8 +68,22 @@ export default function ProjectForm({ action, project, submitLabel }: {
     kicker: project?.kicker || '', kind: project?.kind || 'standard', coverImage: project?.coverImage || '',
     slug: project?.slug || '', order: String(project?.order ?? 0), status: project?.status || 'draft',
     coverPositionX: project?.coverPositionX ?? 50, coverPositionY: project?.coverPositionY ?? 50,
+    blocks: project?.blocks ?? [], edition: edition ?? emptyEdition,
   }))
-  const { title, summary, description, kicker, kind, coverImage, slug, order, status, coverPositionX, coverPositionY } = fields
+  const { title, summary, description, kicker, kind, coverImage, slug, order, status, coverPositionX, coverPositionY, blocks } = fields
+  const setEdition = (patch: Partial<EditionFields>) => setFields(current => ({ ...current, edition: { ...current.edition, ...patch } }))
+  // A new post starts from a template; an existing one, or a recovered draft, goes straight to the editor.
+  const [startChosen, setStartChosen] = useState(Boolean(project))
+  function startFrom(start: TemplateStart) {
+    setFields(current => ({
+      ...current,
+      kind: start.kind,
+      kicker: current.kicker || start.kicker,
+      blocks: start.blocks,
+      ...(start.example ? { title: start.example.title, summary: start.example.summary, coverImage: start.example.coverImage } : {}),
+    }))
+    setStartChosen(true)
+  }
   function setField<K extends keyof EditableProject>(key: K, value: EditableProject[K]) { setFields(current => ({ ...current, [key]: value })) }
   const [initialFingerprint] = useState(() => JSON.stringify(fields))
   const fingerprint = JSON.stringify(fields)
@@ -146,6 +173,10 @@ export default function ProjectForm({ action, project, submitLabel }: {
       }}>Renunță la ciorna locală</button></div></section>}
       {localError && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{localError}</p>}
       {!localError && savedFingerprint === fingerprint && dirty && <p role="status" className="text-sm text-muted-foreground">Ciornă locală salvată · în acest browser. Folosește Salvează pentru a trimite modificările pe site.</p>}
+      {!startChosen && blocks.length === 0 && <section className="mimesiss-card space-y-4 p-5 sm:p-6" aria-labelledby="template-title">
+        <div><p className="text-xs font-bold uppercase tracking-widest text-accent">Început</p><h2 id="template-title" className="mt-2 text-xl font-semibold">Alege un șablon</h2><p className="mt-2 text-sm text-muted-foreground">Șablonul pune secțiunile potrivite în pagină. Le poți completa, muta sau șterge oricând.</p></div>
+        <ProjectTemplatePicker onStart={startFrom} onSimple={() => setStartChosen(true)} />
+      </section>}
       <section className="mimesiss-card space-y-5 p-5 sm:p-6" aria-labelledby="content-title">
         <div><p className="text-xs font-bold uppercase tracking-widest text-accent">01 · Conținut</p><h2 id="content-title" className="mt-2 text-xl font-semibold">O poveste, un format consecvent</h2><p className="mt-2 text-sm text-muted-foreground">Adaugă textul și o fotografie. Aspectul postării se construiește automat.</p></div>
         <div><label htmlFor="kind" className="mb-2 block text-sm font-medium">Ce publici?</label><select id="kind" name="kind" className="mimesiss-input" value={kind} onChange={e => setField('kind', e.target.value as typeof kind)} disabled={project?.kind === 'congress'}><option value="standard">Proiect</option><option value="announcement">Anunț</option>{project?.kind === 'congress' && <option value="congress">Congres · proiect protejat</option>}</select>{project?.kind === 'congress' && <input type="hidden" name="kind" value="congress" />}</div>
@@ -161,6 +192,19 @@ export default function ProjectForm({ action, project, submitLabel }: {
         {coverImage && <button type="button" disabled={uploading} onClick={() => setField('coverImage', '')} className="text-sm text-muted-foreground underline">Elimină imaginea</button>}
         {uploadError && <p role="alert" className="text-sm text-destructive">{uploadError}</p>}
       </section>
+      <section className="mimesiss-card space-y-4 p-5 sm:p-6" aria-labelledby="blocks-title">
+        <div><p className="text-xs font-bold uppercase tracking-widest text-accent">03 · Pagina</p><h2 id="blocks-title" className="mt-2 text-xl font-semibold">Conținutul paginii</h2><p className="mt-2 text-sm text-muted-foreground">Secțiunile apar sub textul postării, în ordinea de aici. Cele necompletate nu se afișează.</p></div>
+        <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Vezi exemple de pagini complete</summary><div className="mt-3"><ProjectTemplatePicker /></div></details>
+        <ProjectBlocksEditor blocks={blocks} onChange={next => setField('blocks', next)} albums={albums} disabled={pending} />
+        <input type="hidden" name="blocks" value={JSON.stringify(blocks)} />
+      </section>
+      {kind !== 'congress' && <section className="mimesiss-card space-y-4 p-5 sm:p-6" aria-labelledby="edition-title">
+        <div><p className="text-xs font-bold uppercase tracking-widest text-accent">04 · Ediția următoare</p><h2 id="edition-title" className="mt-2 text-xl font-semibold">Când are loc</h2><p className="mt-2 text-sm text-muted-foreground">Cu o dată, proiectul publicat apare la „Ce urmează” pe prima pagină. Lasă câmpurile goale dacă nu e programat.</p></div>
+        <input type="hidden" name="editionId" value={fields.edition.id} />
+        <div><label htmlFor="editionTitle" className="mb-2 block text-sm font-medium">Numele ediției</label><input id="editionTitle" name="editionTitle" maxLength={160} className="mimesiss-input" value={fields.edition.title} placeholder={title ? `ex. ${title} ${new Date().getFullYear()}` : 'ex. Balul Bobocilor 2027'} onChange={e => setEdition({ title: e.target.value })} /></div>
+        <div className="grid gap-4 sm:grid-cols-2"><div><label htmlFor="editionStart" className="mb-2 block text-sm font-medium">Începe pe</label><input id="editionStart" name="editionStart" type="date" className="mimesiss-input" value={fields.edition.startDate} onChange={e => setEdition({ startDate: e.target.value })} /></div><div><label htmlFor="editionEnd" className="mb-2 block text-sm font-medium">Se termină pe</label><input id="editionEnd" name="editionEnd" type="date" min={fields.edition.startDate || undefined} className="mimesiss-input" value={fields.edition.endDate} onChange={e => setEdition({ endDate: e.target.value })} /></div></div>
+        <div><label htmlFor="editionStatus" className="mb-2 block text-sm font-medium">Stare</label><select id="editionStatus" name="editionStatus" className="mimesiss-input" value={fields.edition.status} onChange={e => setEdition({ status: e.target.value as EditionFields['status'] })}><option value="upcoming">Anunțat</option><option value="active">În desfășurare</option><option value="archived">Încheiat · dispare de pe prima pagină</option></select></div>
+      </section>}
       <details className="mimesiss-card p-5"><summary className="cursor-pointer font-medium">Opțiuni avansate</summary><div className="mt-5 space-y-4">
         <div><label htmlFor="kicker" className="mb-2 block text-sm">Etichetă personalizată</label><input id="kicker" name="kicker" maxLength={60} value={kicker} onChange={e => setField('kicker', e.target.value)} className="mimesiss-input" placeholder="ex. Voluntariat" /></div>
         <div><label htmlFor="slug" className="mb-2 block text-sm">Adresa paginii</label><input id="slug" name="slug" maxLength={180} value={slug} onChange={e => setField('slug', e.target.value)} className="mimesiss-input" placeholder="Se generează automat din titlu" /><p className="mt-2 text-xs text-muted-foreground">La editare, păstrează adresa pentru ca linkurile distribuite să funcționeze.</p></div>
@@ -169,7 +213,7 @@ export default function ProjectForm({ action, project, submitLabel }: {
         <div className="space-y-4"><p className="text-sm font-medium">Încadrarea fotografiei</p><p className="text-xs text-muted-foreground">Mută punctul de interes și urmărește previzualizarea. Astfel, fețele rămân în cadru pe cardurile site-ului.</p><div><label htmlFor="coverPositionX" className="mb-2 block text-sm">Poziție orizontală · {coverPositionX}%</label><input id="coverPositionX" name="coverPositionX" type="range" min={0} max={100} value={coverPositionX} onChange={e => setField('coverPositionX', Number(e.target.value))} className="w-full accent-accent" /></div><div><label htmlFor="coverPositionY" className="mb-2 block text-sm">Poziție verticală · {coverPositionY}%</label><input id="coverPositionY" name="coverPositionY" type="range" min={0} max={100} value={coverPositionY} onChange={e => setField('coverPositionY', Number(e.target.value))} className="w-full accent-accent" /></div></div>
       </div></details>
       <section className="mimesiss-card space-y-4 p-5">
-        <p className="text-xs font-bold uppercase tracking-widest text-accent">03 · Publicare</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-accent">{kind === 'congress' ? '04' : '05'} · Publicare</p>
         <label htmlFor="status" className="block text-sm font-medium">Vizibilitate</label><select id="status" name="status" className="mimesiss-input" value={status} onChange={e => setField('status', e.target.value as typeof status)}><option value="draft">Ciornă · vizibilă doar administratorilor</option><option value="published">Publicat · vizibil pe site</option></select>
         <p className="text-xs text-muted-foreground">Publicarea necesită un titlu, o introducere și o imagine. Poți reveni oricând la ciornă.</p>
         {state.error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{state.error}</p>}
@@ -181,7 +225,8 @@ export default function ProjectForm({ action, project, submitLabel }: {
       <article className="overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
         <div className="relative aspect-[8/5] bg-muted">{coverImage && coverImage.startsWith('/') && !coverImage.startsWith('//') ? <Image src={coverImage} alt="" fill unoptimized sizes="(max-width: 1280px) 100vw, 40vw" className="object-cover" style={{ objectPosition: `${coverPositionX}% ${coverPositionY}%` }} /> : <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground"><span className="text-4xl font-light">ASMM</span><span className="text-xs uppercase tracking-widest">Imaginea ta, aici</span></div>}</div>
         <div className="space-y-4 p-6 sm:p-8"><p className="text-xs font-bold uppercase tracking-widest text-accent">{label}</p><h2 className="break-words text-3xl font-semibold leading-tight">{title || 'Titlul postării tale'}</h2><p className="whitespace-pre-line break-words leading-relaxed text-muted-foreground">{summary || 'O introducere scurtă care invită cititorii să descopere mai mult.'}</p>{preview === 'card' ? <span className="inline-block border-b border-accent pb-1 text-sm font-semibold">{kind === 'announcement' ? 'Citește anunțul' : 'Descoperă proiectul'} →</span> : <div className="space-y-5 border-t border-border pt-5 text-sm leading-7">{description.split(/\n\s*\n/).filter(Boolean).map((paragraph, i) => <p key={i} className="whitespace-pre-line break-words">{paragraph}</p>)}</div>}</div>
-      </article><p className="mt-3 text-xs leading-5 text-muted-foreground">Previzualizare a conținutului. Fotografiile sunt încadrate automat, iar aspectul se adaptează ecranului.</p>
+        {preview === 'article' && blocks.length > 0 && <div className="public-site border-t border-border bg-background px-6 pb-8 text-foreground sm:px-8 [&>div]:mt-8"><ProjectBlocks blocks={blocks} /></div>}
+      </article><p className="mt-3 text-xs leading-5 text-muted-foreground">{preview === 'article' && blocks.some(block => block.type === 'partners' || (block.type === 'gallery' && block.albumId)) && 'Partenerii și albumele apar doar pe pagina publicată. '}Previzualizare a conținutului. Fotografiile sunt încadrate automat, iar aspectul se adaptează ecranului.</p>
     </aside>
   </form>
 }

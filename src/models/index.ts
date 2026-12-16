@@ -1,6 +1,7 @@
 import mongoose, { Schema } from 'mongoose'
 import type { Document } from 'mongoose'
 import type { UserRole, UserType } from '@/types/models'
+import type { ProjectBlock } from '@/lib/project-blocks'
 
 // User interface
 export interface IUser extends Document {
@@ -33,6 +34,8 @@ export interface IProject extends Document {
   order: number
   status: 'draft' | 'published'
   kind: 'congress' | 'standard' | 'announcement'
+  /** Page content built in the admin; validated by `projectBlocksSchema` before every write. */
+  blocks?: ProjectBlock[]
 }
 
 // Edition interface — o ediție a unui proiect (ex. MIMESISS 2025).
@@ -132,6 +135,7 @@ const ProjectSchema = new Schema<IProject>({
   order: { type: Number, default: 0 },
   status: { type: String, enum: ['draft', 'published'], default: 'draft' },
   kind: { type: String, enum: ['congress', 'standard', 'announcement'], default: 'standard' },
+  blocks: { type: [Schema.Types.Mixed], default: [] },
 }, {
   timestamps: true
 })

@@ -1,5 +1,6 @@
 import connectDB from '@/lib/mongodb'
 import { Project } from '@/models'
+import type { ProjectBlock } from '@/lib/project-blocks'
 
 /**
  * Forma documentului după `.lean()`. Mongoose tipează lean() ca o uniune care
@@ -18,6 +19,7 @@ export type ProjectDoc = {
   order: number
   status: 'draft' | 'published'
   kind: 'congress' | 'standard' | 'announcement'
+  blocks?: ProjectBlock[]
 }
 
 export type ProjectCard = {
