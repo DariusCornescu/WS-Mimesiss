@@ -70,7 +70,7 @@ export default async function RegistrationsPage() {
                   </div>
 
                   {state === 'confirmed' && (
-                    <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-secondary/30 bg-secondary/10 px-3 py-1.5 text-sm font-medium text-secondary">
+                    <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1.5 text-sm font-medium text-success">
                       <FaCheckCircle aria-hidden="true" />
                       Prezență confirmată
                     </span>

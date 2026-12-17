@@ -274,11 +274,11 @@ function PaymentCheckout({ ticketId, quantity = 1, addOnTicketId, totalLabel, on
 		);
 	}
 
-	// Night theme with every colour taken from the token mirrors in BRAND, so
-	// the form reads as part of the page. Accent (rose) carries focus and
-	// selection: the burgundy primary is too dark to see on the dark surface.
+	// Light theme with every colour taken from the token mirrors in BRAND, so
+	// the form reads as part of the ivory account page. Accent carries focus
+	// and selection.
 	const appearance = {
-		theme: 'night' as const,
+		theme: 'stripe' as const,
 		variables: {
 			colorPrimary: BRAND.accent,
 			colorBackground: BRAND.background,
