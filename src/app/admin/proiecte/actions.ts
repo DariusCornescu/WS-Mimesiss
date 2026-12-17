@@ -1,12 +1,14 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, updateTag } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import connectDB from '@/lib/mongodb'
 import { requireRole } from '@/lib/auth'
-import { Project } from '@/models'
+import { Edition, Project } from '@/models'
 import type { ProjectDoc } from '@/lib/projects'
+import { parseProjectBlocks } from '@/lib/project-blocks'
+import { emptyEdition, parseEditionInput, toDateInput, type EditionFields, type EditionInput } from '@/lib/project-edition-input'
 import { AuthError } from '@/lib/auth'
 import { isValidObjectId } from 'mongoose'
 
@@ -74,7 +76,37 @@ function readForm(formData: FormData) {
     order: Number.isFinite(order) ? order : 0,
     status,
     kind,
+    blocks: parseProjectBlocks(formData.get('blocks')),
   }
+}
+
+/** Creates or updates the project's announced edition; the homepage "Ce urmează" reads these. */
+async function saveEdition(projectId: string, input: EditionInput) {
+  if (input.action === 'none') return
+  const data = { title: input.title, year: input.year, startDate: input.startDate, endDate: input.endDate, status: input.status }
+  try {
+    if (input.id) {
+      const updated = await Edition.findOneAndUpdate({ _id: input.id, projectId }, data, { runValidators: true })
+      if (!updated) throw new Error('Ediția nu mai există. Reîncarcă pagina.')
+    } else {
+      await Edition.create({ projectId, ...data })
+    }
+  } catch (error) {
+    if ((error as { code?: number })?.code === 11000) throw new Error(`Proiectul are deja o ediție în ${input.year}. Alege altă dată de început.`)
+    throw error
+  }
+  updateTag('upcoming-events')
+}
+
+/** The edition shown in the editor: the latest one still upcoming or running, if any. */
+export async function getProjectEdition(id: string): Promise<EditionFields> {
+  await requireAdmin()
+  if (!isValidObjectId(id)) return emptyEdition
+  const edition = await Edition.findOne({ projectId: id, status: { $in: ['upcoming', 'active'] } })
+    .sort({ year: -1 })
+    .lean<{ _id: unknown; title: string; startDate?: Date; endDate?: Date; status: EditionFields['status'] }>()
+  if (!edition) return emptyEdition
+  return { id: String(edition._id), title: edition.title, startDate: toDateInput(edition.startDate), endDate: toDateInput(edition.endDate), status: edition.status }
 }
 
 /** Paginile publice care afișează proiecte. */
@@ -124,8 +156,10 @@ export async function createProject(_state: ProjectFormState, formData: FormData
   try {
     await requireAdmin()
     const data = readForm(formData)
+    const edition = data.kind === 'congress' ? { action: 'none' as const } : parseEditionInput(formData, data.title)
     if (await Project.findOne({ slug: data.slug })) throw new Error('Această adresă este deja folosită. Schimbă titlul sau adresa din opțiunile avansate.')
-    await Project.create(data)
+    const created = await Project.create(data)
+    await saveEdition(String(created._id), edition)
     revalidateProjectPages(data.slug)
   } catch (error) { return saveError(error) }
   savedProjectRedirect(formData)
@@ -139,12 +173,15 @@ export async function updateProject(id: string, _state: ProjectFormState, formDa
   if (!previous) throw new Error('Postare negăsită.')
   const data = readForm(formData)
   if (previous.kind === 'congress' && data.kind !== 'congress') throw new Error('Tipul proiectului congres nu poate fi schimbat.')
+  // The congress keeps its editions in scripts and the workshop admin; this form never touches them.
+  const edition = data.kind === 'congress' ? { action: 'none' as const } : parseEditionInput(formData, data.title)
 
   const clash = await Project.findOne({ slug: data.slug, _id: { $ne: id } })
   if (clash) {
     throw new Error(`Există deja un alt proiect cu slug-ul „${data.slug}"`)
   }
 
+  await saveEdition(id, edition)
   const updated = await Project.findByIdAndUpdate(id, data, { new: true, runValidators: true })
   if (!updated) throw new Error('Proiectul nu a fost găsit')
 
@@ -172,7 +209,7 @@ export async function duplicateProject(id: string): Promise<ProjectFormState> {
           slug, title: source.title, kicker: source.kicker, summary: source.summary,
           description: source.description, coverImage: source.coverImage,
           coverPositionX: source.coverPositionX ?? 50, coverPositionY: source.coverPositionY ?? 50,
-          order: source.order, kind: source.kind, status: 'draft',
+          order: source.order, kind: source.kind, status: 'draft', blocks: source.blocks ?? [],
         })
         copyId = String(copy._id)
         break
@@ -202,6 +239,8 @@ export async function deleteProject(id: string): Promise<ProjectFormState> {
     }
 
     await Project.findByIdAndDelete(id)
+    // A deleted project's editions would otherwise linger in the database with nothing to show.
+    if ((await Edition.deleteMany({ projectId: id })).deletedCount) updateTag('upcoming-events')
     revalidateProjectPages(doc.slug)
     return {}
   } catch (error) {

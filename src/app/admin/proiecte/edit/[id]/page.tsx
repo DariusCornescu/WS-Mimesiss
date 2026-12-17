@@ -6,7 +6,8 @@ import { FaArrowLeft } from 'react-icons/fa'
 import ProjectForm from '@/components/admin/ProjectForm'
 import PageIntro from '@/components/ui/PageIntro'
 import { syncUserWithDatabase } from '@/lib/auth'
-import { getProjectById, updateProject } from '../../actions'
+import { getAlbumOptions } from '@/lib/gallery'
+import { getProjectById, getProjectEdition, updateProject } from '../../actions'
 
 export default async function AdminProiectEditPage({
   params,
@@ -29,6 +30,7 @@ export default async function AdminProiectEditPage({
   const project = await getProjectById(id)
 
   if (!project) notFound()
+  const [edition, albums] = await Promise.all([getProjectEdition(id), getAlbumOptions()])
 
   // Leagă id-ul de acțiune, ca formularul să rămână acelaşi ca la creare.
   const action = updateProject.bind(null, id)
@@ -58,8 +60,9 @@ export default async function AdminProiectEditPage({
       />
 
       <div className="max-w-7xl">
-        <ProjectForm action={action} project={project} submitLabel="Salvează modificările" />
+        <ProjectForm action={action} project={project} submitLabel="Salvează modificările" albums={albums} edition={edition} />
       </div>
     </div>
   )
 }
+

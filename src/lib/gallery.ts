@@ -66,6 +66,11 @@ export async function getAdminAlbum(id: string): Promise<GalleryAlbum | null> {
   return record ? serializeAlbum(record) : null
 }
 
+/** Published albums as choices for a project's gallery block. */
+export async function getAlbumOptions(): Promise<{ id: string; title: string }[]> {
+  return (await getAdminAlbums()).filter(album => album.status === 'published').map(album => ({ id: album.id, title: album.title }))
+}
+
 export async function getPublishedAlbums(): Promise<GalleryAlbum[]> {
   await connectDB()
   // Read visibility and legacy existence together so first import cannot add
