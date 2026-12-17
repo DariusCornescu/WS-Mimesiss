@@ -115,13 +115,13 @@ export default async function RootLayout({
   const appSettings = await getAppSettings()
 
   return (
-    <html lang="ro" className="dark">
+    <html lang="ro">
       <head>
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://vitals.vercel-insights.com" />
         <link rel="dns-prefetch" href="https://va.vercel-scripts.com" />
         {/* Critical first-paint colours must match :root in globals.css. */}
-        <style dangerouslySetInnerHTML={{__html: `:root{--background:340.000 6.977% 8.431%;--foreground:33.103 52.727% 89.216%}body{margin:0;background:hsl(var(--background));color:hsl(var(--foreground))}`}} />
+        <style dangerouslySetInnerHTML={{__html: `:root{--background:33 60% 97%;--foreground:354 45% 18%}body{margin:0;background:hsl(var(--background));color:hsl(var(--foreground))}`}} />
       </head>
       <body className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-background text-foreground min-h-screen`}>
         <AuthBoundary>

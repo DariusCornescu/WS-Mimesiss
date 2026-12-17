@@ -111,7 +111,7 @@ export default async function AdminProiectePage({ searchParams }: { searchParams
 
                     <span className={`inline-flex min-h-7 items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${
                       isCongress
-                        ? 'border-secondary/30 bg-secondary/10 text-secondary'
+                        ? 'border-secondary bg-secondary/50 text-secondary-foreground'
                         : 'border-primary/25 bg-primary/10 text-foreground'
                     }`}>
                       {isCongress ? 'Congres' : project.kind === 'announcement' ? 'Anunț' : 'Proiect'}

@@ -1,6 +1,9 @@
 import { notFound, redirect } from 'next/navigation'
 import { ProjectDetail } from '@/components/asociatie/ProjectPages'
 import { getProjectBySlug } from '@/lib/projects'
+import { getPartners } from '@/lib/partners'
+import { getPublishedAlbum } from '@/lib/gallery'
+import type { BlockAlbum } from '@/components/asociatie/ProjectBlocks'
 import { getProjectStoryCopy } from '@/lib/editable-project-content'
 import { getTentStoryCopy } from '@/lib/project-story-content'
 import ProjectStoryPage from '@/components/project-stories/ProjectStoryPage'
@@ -20,5 +23,13 @@ export default async function Page({ params }: {params:Promise<{slug:string}>}) 
   const project = await getProjectBySlug(slug)
   if (!project) notFound()
   if (project.kind === 'congress') redirect('/congres')
-  return <ProjectDetail project={project} />
+  const blocks = project.blocks ?? []
+  // Only load what the page's blocks actually show.
+  const partners = blocks.some(block => block.type === 'partners') ? await getPartners(true) : []
+  const albumIds = [...new Set(blocks.flatMap(block => block.type === 'gallery' && block.albumId ? [block.albumId] : []))]
+  const albums: Record<string, BlockAlbum> = {}
+  for (const album of await Promise.all(albumIds.map(id => getPublishedAlbum(id)))) {
+    if (album) albums[album.id] = { id: album.id, title: album.title, photos: album.photos.map(photo => ({ url: photo.url, alt: photo.alt })) }
+  }
+  return <ProjectDetail project={project} partners={partners.map(({ id, name, logo }) => ({ id, name, logo }))} albums={albums} />
 }

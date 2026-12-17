@@ -6,6 +6,7 @@ import { FaArrowLeft } from 'react-icons/fa'
 import ProjectForm from '@/components/admin/ProjectForm'
 import PageIntro from '@/components/ui/PageIntro'
 import { syncUserWithDatabase } from '@/lib/auth'
+import { getAlbumOptions } from '@/lib/gallery'
 import { createProject } from '../actions'
 
 export default async function AdminProiectNouPage() {
@@ -20,6 +21,7 @@ export default async function AdminProiectNouPage() {
   if (user.role !== 'admin') {
     redirect('/unauthorized')
   }
+  const albums = await getAlbumOptions()
 
   return (
     <div className="space-y-6">
@@ -39,8 +41,9 @@ export default async function AdminProiectNouPage() {
       />
 
       <div className="max-w-7xl">
-        <ProjectForm action={createProject} submitLabel="Salvează postarea" />
+        <ProjectForm action={createProject} submitLabel="Salvează postarea" albums={albums} />
       </div>
     </div>
   )
 }
+

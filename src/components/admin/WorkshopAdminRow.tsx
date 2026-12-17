@@ -159,7 +159,7 @@ export default function WorkshopAdminRow({ workshop, registrations }: WorkshopAd
                             </a>
                             <div className="mt-3">
                               {user.attendance?.confirmed ? (
-                                <span className="inline-flex items-center gap-2 rounded-full border border-secondary/35 bg-secondary/10 px-3 py-1 text-xs font-semibold text-secondary">
+                                <span className="inline-flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
                                   <FaCheckCircle aria-hidden="true" className="h-4 w-4" />
                                   Prezență confirmată
                                 </span>

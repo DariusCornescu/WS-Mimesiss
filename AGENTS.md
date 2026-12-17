@@ -47,8 +47,10 @@ features require their respective credentials.
   component. For canvas, Stripe Elements, or manifests, import `BRAND` from `src/lib/brand.ts`.
 - **QR codes use `BRAND.primaryDeep`**, not `primary` — the UI blue is only 2.78:1 on white and
   would degrade scan reliability.
-- **Dark-only.** `<html class="dark">` is hardcoded with no toggle; the class remains because some
-  `dark:` variants on stock palette colours depend on it.
+- **One light theme, three surfaces.** `:root` is the ivory account palette; `.admin-surface`
+  (applied by `AccountSurface` on `/admin` and `/dashboard/moderator`) is the admin workbench with a
+  burgundy sidebar; `.public-site` in `public.css` styles the public pages. There is no dark mode,
+  and the critical colours inlined in `layout.tsx` must match `:root`.
 - **App behaviour is settings-driven.** `eventMode`, `paymentsEnabled`, `globalRegistrationEnabled`
   and `workshopVisibleToPublic` live in the `appsettings` collection, so a page rendering "empty"
   is often correct rather than broken.

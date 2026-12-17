@@ -117,12 +117,12 @@ export default function WorkshopAdminRow({ workshop, registrations }: { workshop
 												<td className="px-4 py-2 text-sm text-muted-foreground">{user.email}</td>
 												<td className="px-4 py-2 text-sm">
 													{user.attendance?.confirmed ? (
-														<div className="flex items-center space-x-1 text-green-600">
+														<div className="flex items-center space-x-1 text-success">
 															<FaCheckCircle className="h-4 w-4" />
 															<span>Confirmat</span>
 														</div>
 													) : (
-														<div className="flex items-center space-x-1 text-gray-400">
+														<div className="flex items-center space-x-1 text-muted-foreground">
 															<FaTimesCircle className="h-4 w-4" />
 															<span>Neconfirmat</span>
 														</div>

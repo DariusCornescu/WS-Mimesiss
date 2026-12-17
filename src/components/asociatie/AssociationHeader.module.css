@@ -128,8 +128,9 @@
   .mobileLogo { width: 190px; }
   .mobileLogo img { display: block; width: 100%; height: auto; }
   .mobileScroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 24px; }
-  .mobileNav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .mobileNav a { display: grid; place-items: center; min-height: 48px; padding: 8px; border-radius: 8px; font-size: 13px; background: hsl(var(--muted) / .5); color: hsl(var(--foreground)); }
+  /* One row: Acasă, Despre noi, Contact and, while tickets sell, Bilete. */
+  .mobileNav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  .mobileNav a { display: grid; place-items: center; min-height: 48px; padding: 6px 4px; border-radius: 8px; font-size: 13px; line-height: 1.2; text-align: center; background: hsl(var(--muted) / .5); color: hsl(var(--foreground)); }
   .mobileNav a[aria-current], .mobileProjectLinks a[aria-current] { background: hsl(var(--brand-header) / .5); color: hsl(var(--brand-sand)); }
   .mobileProjects { margin-top: 24px; }
   .mobileSectionHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
