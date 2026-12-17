@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { FaArrowLeft, FaArrowRight, FaCalendarAlt, FaInstagram, FaMapMarkerAlt, FaUserMd } from 'react-icons/fa'
 import { PATH_HREF, PATH_REGISTRATION_HREF, pathDayLabel, pathProgramme, pathProject, pathTimeRange, pathWorkshops } from '@/lib/path-project'
 import styles from './PathProject.module.css'
+import WorkshopDescription from './WorkshopDescription'
 
 export const INSTAGRAM_URL = 'https://www.instagram.com/asmm.bucuresti'
 
@@ -57,7 +58,7 @@ function PathWorkshopList() {
           <h2>{workshop.number && <small className={styles.workshopNumber}>WS {workshop.number}</small>}{workshop.title}</h2>
           <p className={styles.doctor}><FaUserMd aria-hidden="true" /><span><strong>{workshop.doctor}</strong>{workshop.doctorRole && <small>{workshop.doctorRole}</small>}</span></p>
           {workshop.secondDoctor && <p className={styles.doctor}><FaUserMd aria-hidden="true" /><span><strong>{workshop.secondDoctor.name}</strong>{workshop.secondDoctor.role && <small>{workshop.secondDoctor.role}</small>}</span></p>}
-          <p className={styles.workshopText}>{workshop.description}</p>
+          <WorkshopDescription text={workshop.description} />
           {(workshop.day || workshop.location || workshop.seats) && <ul className={styles.workshopMeta}>
             {workshop.day && <li><FaCalendarAlt aria-hidden="true" /> {[pathDayLabel(workshop.day), pathTimeRange(workshop)].filter(Boolean).join(' · ')}</li>}
             {workshop.location && <li><FaMapMarkerAlt aria-hidden="true" /> {workshop.location}</li>}
